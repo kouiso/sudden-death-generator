@@ -439,27 +439,21 @@ describe('持ち主の規則（secret PUBLIC_TEXT_RULES）', () => {
   });
 });
 
-describe('GitHub noreply メールの扱い', () => {
-  test('noreply は個人のメールではないので通し、通常のアドレスは止める', () => {
-    expect(caller.runPublicCheck('12345+user@users.noreply.github.com').ok).toBe(true);
-    expect(caller.runPublicCheck('user@noreply.github.com').ok).toBe(true);
-    expect(caller.runPublicCheck('user@noreply.github.com.evil.jp').ok).toBe(false);
+describe('メールアドレスの扱い', () => {
+  test('noreply を含むメールアドレスの形はすべて止める', () => {
+    expect(caller.runPublicCheck('12345+user@users.noreply.github.com').ok).toBe(false);
+    expect(caller.runPublicCheck('user@noreply.github.com').ok).toBe(false);
     expect(caller.runPublicCheck('someone@company.co.jp').ok).toBe(false);
   });
 
-  test('許可したアドレスを外しても行番号がずれない', () => {
-    const r = caller.runPublicCheck('a@noreply.github.com\nx@company.co.jp');
-    expect(r.hits.map((h) => h.line)).toEqual([2]);
-  });
-
-  test('noreply の例外はメール規則だけで、禁止語や鍵の形は残る', () => {
+  test('メールの中に禁止語や鍵の形があっても規則ごとに赤になる', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'text-checks-'));
     const file = caller.writeExtraFile('Acme', dir);
-    const r = caller.runPublicCheck('Acme@noreply.github.com', { extraFile: file });
+    const r = caller.runPublicCheck('Acme@example.com', { extraFile: file });
     expect(r.ok).toBe(false);
-    expect(r.hits.map((h) => h.rule)).toContain('追加の禁止語 1 番目');
+    expect(r.hits.map((h) => h.rule)).toEqual(expect.arrayContaining(['追加の禁止語 1 番目', 'メールアドレス']));
     rmSync(dir, { recursive: true, force: true });
-    expect(caller.runPublicCheck(`${join('gh', 'p_', 'abcdefghijkl')}@noreply.github.com`).ok).toBe(false);
+    expect(caller.runPublicCheck(`${join('gh', 'p_', 'abcdefghijkl')}@example.com`).ok).toBe(false);
   });
 });
 

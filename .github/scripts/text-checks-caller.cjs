@@ -102,14 +102,6 @@ function isOwnNotification(target, config) {
   return target.author === BOT_LOGIN && (target.body || '').startsWith(`${config.marker}:`);
 }
 
-// 組み込みのメール規則は GitHub の noreply も止める。noreply は個人のメールアドレスを露出しないので、
-// #61 の「個人のメールアドレス」には当たらないものとして外す。行番号を変えないよう、同じ長さの空白に置き換える。
-const ALLOWED_EMAIL_PATTERN =
-  /[A-Za-z0-9._%+-]+@(?:users\.)?noreply\.github\.com(?![A-Za-z0-9-]|\.[A-Za-z0-9])/gi;
-function stripAllowedEmails(text) {
-  return (text || '').replace(ALLOWED_EMAIL_PATTERN, (m) => ' '.repeat(m.length));
-}
-
 // 依頼元から受け取る追加の正規表現は、公開リポに置けないので secret PUBLIC_TEXT_RULES に JSON で置く。
 // 形: [{"id":"customer","pattern":"...","flags":"i"}]。無ければ "none"（組み込みの規則だけで判定する）。
 // 読めない時は "unreadable" にして検査を赤にする。理由はログに出さない（規則の中身が漏れないように）。
@@ -202,31 +194,17 @@ function runCli(script, args, text, extraFile) {
   });
 }
 
-// メール規則の名前（本体 public_text_check.py の RULES）。noreply の除外はこの規則の判定にだけ使う。
-const EMAIL_RULE = 'メールアドレス';
-
 // 公開内容チェック。本文が空（終了コード 2）は書いてはいけないものが無いので OK とする。
 // ownerRules は loadOwnerRules の結果。省くと組み込みの規則と追加の禁止語だけで判定する。
-// noreply を除いた本文はメール規則だけに使う。ほかの規則・追加の禁止語は元の本文のまま判定し、
-// noreply に似た語に隠れた禁止語や鍵の形を見落とさない。
 function runPublicCheck(text, { extraFile = null, ownerRules = { status: 'none', rules: [] } } = {}) {
   const r = runCli('public_text_check.py', [], text, extraFile);
   if (r.status !== 0 && r.status !== 1 && r.status !== 2) {
     throw new Error(`public_text_check.py が終了コード ${r.status} で止まりました`);
   }
   const base = r.status === 2 ? { hits: [], notices: [] } : JSON.parse(r.stdout);
-  let emailHits = [];
-  if (r.status !== 2) {
-    // 追加の禁止語は元の本文の判定で済んでいるので、2回目には渡さない。
-    const e = runCli('public_text_check.py', [], stripAllowedEmails(text), null);
-    if (e.status !== 0 && e.status !== 1 && e.status !== 2) {
-      throw new Error(`public_text_check.py が終了コード ${e.status} で止まりました`);
-    }
-    if (e.status !== 2) emailHits = JSON.parse(e.stdout).hits.filter((h) => h.rule === EMAIL_RULE);
-  }
   // 本文が空でも、持ち主の規則が読めない時は赤にする（黙って素通りさせない）。
   const ownerHits = r.status === 2 && ownerRules.status !== 'unreadable' ? [] : runOwnerRules(text, ownerRules);
-  const hits = [...base.hits.filter((h) => h.rule !== EMAIL_RULE), ...emailHits, ...ownerHits];
+  const hits = [...base.hits, ...ownerHits];
   return { ok: hits.length === 0, hits, notices: base.notices };
 }
 
@@ -287,7 +265,6 @@ module.exports = {
   hasBodyChange,
   describeEvent,
   isOwnNotification,
-  stripAllowedEmails,
   loadOwnerRules,
   runOwnerRules,
   isOwnComment,
