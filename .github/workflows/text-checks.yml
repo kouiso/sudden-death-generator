@@ -4,10 +4,12 @@ name: Text Checks
 # 判定は brain #110 の本体の写し .github/scripts/text-checks/（Python 3 標準ライブラリのみ、出どころは
 # .github/text-checks.source.json）。呼び出しと知らせる文は .github/scripts/text-checks-caller.cjs、設定は .github/text-checks.config.json。
 # 本文の自動編集・自動削除はしない。目印つきのコメントを検査した物ごとに作り、直れば同じコメントを更新する。
-# 公開内容チェックは起こしたのが誰でも必ず動く。ボットと [SBI] の件名の issue を飛ばすのは書き方チェックだけ（caller の shouldSkipFormat）。
+# 公開内容チェックは、config の skipPublicActors に書いた既知のボット以外の投稿で必ず動く（定型文の誤検知で赤になるため）。
+# 書き方チェックを飛ばすのは、ボット・下書き・対象外ラベル・[SBI] の件名の issue（caller の shouldSkipFormat）。
+# 処理の本体は caller の runTextChecks。yml には書かず、テストで動かせるようにしてある。
 # pull_request_target でも PR 側のコードは取り出さない（checkout は既定ブランチのまま）。
 # pull_request_review 系は GitHub の仕様で PR の merge commit 上の workflow が動く。fork では secret と書き込み権限が効かないので、
-# その場合は組み込み規則での検査までで、通知を書けないことは警告に出す。PR のコードはどのイベントでも取り出さない。
+# その場合は組み込み規則での検査までで、通知を書けないことは警告に出す（規則名と行番号だけ）。PR のコードはどのイベントでも取り出さない。
 on:
   issues:
     types: [opened, edited, reopened, labeled, unlabeled]
@@ -26,8 +28,9 @@ permissions:
   pull-requests: write
 
 # 検査した物（本文・コメント・レビュー）ごとに分ける。番号だけだと、同じ issue に続けて来たコメントの検査が取り消される。
+# 件名だけの編集は本文を検査しないので 'meta' に分ける。同じ鍵だと、検査中の本文の回を取り消して結果が残らない。
 concurrency:
-  group: text-checks-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.comment.id || github.event.review.id || 'body' }}
+  group: text-checks-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.comment.id || github.event.review.id || (github.event.action == 'edited' && !github.event.changes.body && 'meta') || 'body' }}
   cancel-in-progress: true
 
 jobs:
@@ -69,63 +72,4 @@ jobs:
         with:
           script: |
             const checks = require('./.github/scripts/text-checks-caller.cjs');
-            const config = require('./.github/text-checks.config.json');
-            const { owner, repo } = context.repo;
-            const p = context.payload;
-
-            const target = checks.describeEvent(context.eventName, p);
-            if (checks.isOwnNotification(target, config)) {
-              core.info('Skip: notification comment written by this workflow.');
-              return;
-            }
-            if (!checks.hasBodyChange(target.action, p.changes)) {
-              core.info('件名だけの編集なので、本文の検査はしません。');
-              return;
-            }
-
-            const existing = await github.paginate(github.rest.issues.listComments, {
-              owner, repo, issue_number: target.number, per_page: 100,
-            });
-
-            // 消えたコメントを検査しても直しようがない。残っている指摘は自分の通知だけなので消す。
-            if (target.action === 'deleted') {
-              const removed = await checks.deleteMarkedComment({
-                github, owner, repo, existing, marker: `${config.marker}:${target.key}`,
-              });
-              core.info(removed ? 'Deleted the notification for the removed comment.' : 'The comment was removed; no notification existed.');
-              return;
-            }
-
-            const extraFile = checks.writeExtraFile(process.env.PUBLIC_TEXT_EXTRA, process.env.RUNNER_TEMP);
-            const ownerRules = checks.loadOwnerRules(process.env.PUBLIC_TEXT_RULES);
-            if (ownerRules.status === 'none') core.info('owner rules not supplied');
-            // fork の PR のレビュー系イベントは secret が空で届くので、追加の禁止語と持ち主の規則が効いていないことをログに残す。
-            if (p.pull_request?.head?.repo?.fork && !process.env.PUBLIC_TEXT_EXTRA && ownerRules.status === 'none') {
-              core.warning('fork PR: secrets are not supplied, so extra forbidden words and owner rules were not applied.');
-            }
-            if (ownerRules.status === 'unreadable') core.warning('owner rules unreadable');
-
-            const upsert = (key, text, ok) =>
-              checks.upsertComment({
-                github, owner, repo, number: target.number, existing,
-                marker: `${config.marker}:${key}`, text, ok,
-              });
-
-            const failures = [];
-
-            const pub = checks.runPublicCheck(target.body, { extraFile, ownerRules });
-            await upsert(target.key, checks.formatReport('public', pub, config, target.key), pub.ok);
-            if (!pub.ok) failures.push(`公開内容チェック: ${checks.groupHits(pub.hits).map((g) => g.rule).join(', ')}`);
-
-            if (target.checksFormat) {
-              if (!checks.shouldSkipFormat(target, config)) {
-                const fmt = checks.runFormatCheck(target.body, target.kind === 'issue' ? 'issue' : 'pr');
-                await upsert('format', checks.formatReport('format', fmt, config), fmt.ok);
-                if (!fmt.ok) failures.push(`書き方チェック: ${fmt.problems.length}件不足`);
-              } else {
-                await upsert('format', checks.skippedFormatText(config), true);
-              }
-            }
-
-            if (failures.length > 0) core.setFailed(failures.join(' / '));
-            else core.info('All text checks passed.');
+            await checks.runTextChecks({ github, core, context, env: process.env });

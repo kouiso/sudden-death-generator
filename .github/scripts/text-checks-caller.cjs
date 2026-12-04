@@ -10,10 +10,18 @@ const CHECKS_DIR = path.join(__dirname, 'text-checks');
 // 組織の既定フォーム・PRテンプレートの見出しを、本体の見出しの別名として渡す設定（brain #135・#139）。
 const HEADINGS_CONFIG = path.join(__dirname, '..', 'text-checks.headings.json');
 const BOT_LOGIN = 'github-actions[bot]';
+const DEFAULT_CONFIG = require('../text-checks.config.json');
 
 function isBotActor(login, config) {
   if (!login) return false;
   return login.endsWith('[bot]') || (config.skipActors || []).includes(login);
+}
+
+// 定型文に鍵や攻撃の語が混ざる既知のボット（Dependabot の npm_and_yarn、CodeRabbit の bypassed など）。
+// 公開内容チェックの誤検知で普通の投稿が赤になるのを防ぐ。許可した名前だけで、未知のボットや利用者は検査する。
+function skipsPublicCheck(login, config) {
+  if (!login) return false;
+  return (config.skipPublicActors || []).includes(login);
 }
 
 function shouldSkipFormat({ kind, author, labels = [], draft = false, title = '' }, config) {
@@ -171,6 +179,11 @@ function skippedFormatText(config) {
   return `${config.marker}:format\n書き方チェック: 対象外（ボット・下書き・対象外ラベル・対象外の件名のため検査していません）`;
 }
 
+// 許可したボットの投稿は公開内容チェックの対象外。前の版で付いた指摘が残っていたら、この文に書き換える。
+function skippedPublicText(config, key) {
+  return `${config.marker}:${key}\n公開内容チェック: 対象外（定型文を書く既知のボットの投稿のため検査していません）`;
+}
+
 // secret の中身（1行1語、# で始まる行は注釈）を runner の一時ファイルに書き、そのパスを返す。未設定なら null。
 function writeExtraFile(raw, dir) {
   if (!raw?.trim()) return null;
@@ -256,11 +269,93 @@ function formatReport(kind, result, config, key = kind) {
   return [marker, '書き方チェック: 足りない項目があります', ...result.problems.map((p) => `- ${p}`)].join('\n');
 }
 
+// 通知を書けない時（fork のレビュー系イベントや Dependabot は GITHUB_TOKEN が読み取り専用）に、
+// 例外で止めず規則名と行番号だけを警告に残す。検査の結果（赤）は呼び出し側が必ず setFailed にする。
+async function writeNotification({ core, upsert, key, text, ok }) {
+  try {
+    await upsert(key, text, ok);
+    return true;
+  } catch (error) {
+    const lines = text.split('\n').slice(1).join(' ');
+    core.warning(`通知コメントを書けませんでした（${error?.status ?? 'error'}）。${lines}`);
+    return false;
+  }
+}
+
+// workflow から呼ぶ入口。イベントの対象を決め、検査して、通知を作る・更新する・消す。
+async function runTextChecks({ github, core, context, env = process.env, config = DEFAULT_CONFIG }) {
+  const { owner, repo } = context.repo;
+  const p = context.payload;
+
+  const target = describeEvent(context.eventName, p);
+  if (isOwnNotification(target, config)) {
+    core.info('Skip: notification comment written by this workflow.');
+    return;
+  }
+  if (!hasBodyChange(target.action, p.changes)) {
+    core.info('件名だけの編集なので、本文の検査はしません。');
+    return;
+  }
+
+  const existing = await github.paginate(github.rest.issues.listComments, {
+    owner, repo, issue_number: target.number, per_page: 100,
+  });
+
+  // 消えたコメントを検査しても直しようがない。残っている指摘は自分の通知だけなので消す。
+  if (target.action === 'deleted') {
+    const removed = await deleteMarkedComment({
+      github, owner, repo, existing, marker: `${config.marker}:${target.key}`,
+    });
+    core.info(removed ? 'Deleted the notification for the removed comment.' : 'The comment was removed; no notification existed.');
+    return;
+  }
+
+  const upsert = (key, text, ok) =>
+    upsertComment({
+      github, owner, repo, number: target.number, existing,
+      marker: `${config.marker}:${key}`, text, ok,
+    });
+
+  const failures = [];
+
+  if (skipsPublicCheck(target.author, config)) {
+    core.info('公開内容チェックは対象外のボットの投稿です。');
+    await writeNotification({ core, upsert, key: target.key, text: skippedPublicText(config, target.key), ok: true });
+  } else {
+    const extraFile = writeExtraFile(env.PUBLIC_TEXT_EXTRA, env.RUNNER_TEMP);
+    const ownerRules = loadOwnerRules(env.PUBLIC_TEXT_RULES);
+    if (ownerRules.status === 'none') core.info('owner rules not supplied');
+    // fork の PR のレビュー系イベントは secret が空で届くので、追加の禁止語と持ち主の規則が効いていないことをログに残す。
+    if (p.pull_request?.head?.repo?.fork && !env.PUBLIC_TEXT_EXTRA && ownerRules.status === 'none') {
+      core.warning('fork PR: secrets are not supplied, so extra forbidden words and owner rules were not applied.');
+    }
+    if (ownerRules.status === 'unreadable') core.warning('owner rules unreadable');
+
+    const pub = runPublicCheck(target.body, { extraFile, ownerRules });
+    await writeNotification({ core, upsert, key: target.key, text: formatReport('public', pub, config, target.key), ok: pub.ok });
+    if (!pub.ok) failures.push(`公開内容チェック: ${groupHits(pub.hits).map((g) => g.rule).join(', ')}`);
+  }
+
+  if (target.checksFormat) {
+    if (!shouldSkipFormat(target, config)) {
+      const fmt = runFormatCheck(target.body, target.kind === 'issue' ? 'issue' : 'pr');
+      await writeNotification({ core, upsert, key: 'format', text: formatReport('format', fmt, config), ok: fmt.ok });
+      if (!fmt.ok) failures.push(`書き方チェック: ${fmt.problems.length}件不足`);
+    } else {
+      await writeNotification({ core, upsert, key: 'format', text: skippedFormatText(config), ok: true });
+    }
+  }
+
+  if (failures.length > 0) core.setFailed(failures.join(' / '));
+  else core.info('All text checks passed.');
+}
+
 module.exports = {
   CHECKS_DIR,
   HEADINGS_CONFIG,
   BOT_LOGIN,
   isBotActor,
+  skipsPublicCheck,
   shouldSkipFormat,
   hasBodyChange,
   describeEvent,
@@ -272,6 +367,9 @@ module.exports = {
   upsertComment,
   deleteMarkedComment,
   skippedFormatText,
+  skippedPublicText,
+  writeNotification,
+  runTextChecks,
   writeExtraFile,
   runPublicCheck,
   runFormatCheck,

@@ -1,11 +1,13 @@
 # issue・PR 本文とコメントの自動検査
 
-#61 で入れる検査の運用メモ。 workflow は `.github/workflows/text-checks.yml`、呼び出し側は `.github/scripts/text-checks-caller.cjs`、判定の本体は `.github/scripts/text-checks/` にある。
+#61 で入れる検査の運用メモ。 workflow は `.github/workflows/text-checks.yml`、呼び出し側は `.github/scripts/text-checks-caller.cjs`（処理の本体は `runTextChecks`。yml には書かず、偽の github・core を渡すテストで動かす）、判定の本体は `.github/scripts/text-checks/` にある。
 
 ## 検査するもの
 
 - issue と PR の本文: 書き方チェックと公開内容チェック
 - issue コメント、PR の会話コメント、レビュー本文、レビューコメント: 公開内容チェック
+
+公開内容チェックは、`.github/text-checks.config.json` の `skipPublicActors` に書いた既知のボット（Dependabot・CodeRabbit・Vercel・Devin・Codex）の投稿では動かさない。定型文の `npm_and_yarn` や `bypassed` が鍵・攻撃の規則に当たって赤になるため。ここに無い投稿者は、未知のボットも含めて検査する。
 
 公開内容チェックでは、当たった文字そのものをコメントやログへ出さない。出るのは規則名または規則番号、行番号、件数だけ。本文やコメントの自動編集・自動削除はしない。
 
@@ -24,7 +26,7 @@
 
 - `issues` / `pull_request_target`: 本文の作成・編集・再オープン。ラベル変更とドラフト変更でも古い結果を見直す。
 - `issue_comment`: 会話コメントの作成・編集・削除。GitHub の仕様で既定ブランチの workflow が動く。削除時は残っている自分の通知だけを消す。
-- `pull_request_review` / `pull_request_review_comment`: レビュー本文とレビューコメント。レビューコメントの削除時は残っている自分の通知だけを消す。GitHub の仕様で PR の merge commit 上の workflow が動くため、fork では secret と書き込み権限が効かない。それでも組み込み規則では検査し、通知を書けない制限は workflow の警告に出す。どのイベントでも PR 側コードは checkout しない。
+- `pull_request_review` / `pull_request_review_comment`: レビュー本文とレビューコメント。レビューコメントの削除時は残っている自分の通知だけを消す。GitHub の仕様で PR の merge commit 上の workflow が動くため、fork では secret と書き込み権限が効かない。それでも組み込み規則では検査し、通知を書けない時は例外で止めず、規則名と行番号だけを workflow の警告に出して、検査は赤にする。どのイベントでも PR 側コードは checkout しない。
 
 ## 本体の写しの更新
 

@@ -268,7 +268,12 @@ describe('コメントとレビューの検査対象（#61 の公開内容チェ
       action: 'opened',
       issue: { number: 5, body: 'b', user, title: 't', labels: [{ name: 'bug' }] },
     });
-    expect(issue).toMatchObject({ kind: 'issue', number: 5, key: 'public-body', checksFormat: true, labels: ['bug'] });
+    expect(issue).toMatchObject({ kind: 'issue', number: 5, key: 'public-body', checksFormat: true, labels: ['bug'], title: 't' });
+
+    // 件名を渡さないと、既存の [SBI] の issue すべてに書き方チェックの「要確認」が付く。
+    const sbi = caller.describeEvent('issues', { action: 'opened', issue: { number: 9, body: '', user, title: '[SBI] 作業' } });
+    expect(sbi.title).toBe('[SBI] 作業');
+    expect(caller.shouldSkipFormat(sbi, config)).toBe(true);
 
     const pr = caller.describeEvent('pull_request_target', {
       action: 'edited',
@@ -457,6 +462,242 @@ describe('メールアドレスの扱い', () => {
   });
 });
 
+describe('workflow の本体（runTextChecks）を偽の github と core で動かす', () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'text-checks-run-'));
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  const BOT = 'github-actions[bot]';
+
+  function fakeGithub(existing = [], { createError = null } = {}) {
+    const calls = { paginate: 0, create: [], update: [], del: [] };
+    return {
+      calls,
+      paginate: async () => {
+        calls.paginate += 1;
+        return existing;
+      },
+      rest: {
+        issues: {
+          listComments: () => {},
+          createComment: async (a) => {
+            if (createError) throw createError;
+            calls.create.push(a);
+          },
+          updateComment: async (a) => {
+            calls.update.push(a);
+          },
+          deleteComment: async (a) => {
+            calls.del.push(a);
+          },
+        },
+      },
+    };
+  }
+
+  function fakeCore() {
+    const log = { info: [], warning: [], failed: [] };
+    return {
+      log,
+      info: (m) => log.info.push(m),
+      warning: (m) => log.warning.push(m),
+      setFailed: (m) => log.failed.push(m),
+    };
+  }
+
+  const context = (eventName, payload) => ({ eventName, payload, repo: { owner: 'o', repo: 'r' } });
+  const commentEvent = (login, body, id = 11) =>
+    context('issue_comment', { action: 'created', issue: { number: 5 }, comment: { id, body, user: { login } } });
+
+  async function run(ctx, { github = fakeGithub(), env = {} } = {}) {
+    const core = fakeCore();
+    await caller.runTextChecks({ github, core, context: ctx, env: { RUNNER_TEMP: tmp, ...env } });
+    return { github, core };
+  }
+
+  // 実際の Dependabot・CodeRabbit・Vercel の投稿を模した本文（どれも作り物）。
+  const DEPENDABOT_PR = [
+    '## 概要',
+    'Bumps the npm_and_yarn group with 1 update: [vite](https://github.com/vitejs/vite).',
+    '',
+    'Updates `vite` from 8.3.0 to 8.4.0',
+    '',
+    '## 関連 Issue',
+    'Refs #1',
+  ].join('\n');
+  const CODERABBIT_SUMMARY = '## Walkthrough\nThe change keeps a bypassed cache path out of the build.';
+  const CODERABBIT_REVIEW_COMMENT = 'Set the CODERABBIT_TOKEN variable only in the workflow file.';
+  const VERCEL_COMMENT = '[vc]: #abc\nThe latest updates on your projects. Learn more about Vercel for GitHub.';
+
+  test('ボットの定型文は、そのままでは公開内容チェックの誤検知になる（許可の理由）', () => {
+    expect(caller.runPublicCheck(DEPENDABOT_PR).ok).toBe(false);
+    expect(caller.runPublicCheck(CODERABBIT_SUMMARY).ok).toBe(false);
+    expect(caller.runPublicCheck(CODERABBIT_REVIEW_COMMENT).ok).toBe(false);
+  });
+
+  test('Dependabot の PR 本文は赤にも通知にもならない', async () => {
+    const ctx = context('pull_request_target', {
+      action: 'opened',
+      pull_request: { number: 7, body: DEPENDABOT_PR, user: { login: 'dependabot[bot]' }, draft: false },
+    });
+    const { github, core } = await run(ctx);
+    expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('CodeRabbit のまとめ・レビューコメントと Vercel のコメントは赤にも通知にもならない', async () => {
+    for (const [login, body] of [
+      ['coderabbitai[bot]', CODERABBIT_SUMMARY],
+      ['coderabbitai[bot]', CODERABBIT_REVIEW_COMMENT],
+      ['vercel[bot]', VERCEL_COMMENT],
+    ]) {
+      const { github, core } = await run(commentEvent(login, body));
+      expect(github.calls.create).toEqual([]);
+      expect(core.log.failed).toEqual([]);
+    }
+  });
+
+  test('許可していない投稿者が同じ文を書けば検査して赤にする（ボットでも未知なら対象）', async () => {
+    for (const login of ['someone', 'unknown-app[bot]']) {
+      const { github, core } = await run(commentEvent(login, DEPENDABOT_PR));
+      expect(github.calls.create).toHaveLength(1);
+      expect(core.log.failed).toHaveLength(1);
+    }
+  });
+
+  test('許可したボットになった後は、前の版で付いた指摘を「対象外」に書き換える', async () => {
+    const marker = `${config.marker}:public-comment-11`;
+    const old = { id: 900, body: `${marker}\n公開内容チェック: 要確認`, user: { login: BOT } };
+    const { github, core } = await run(commentEvent('coderabbitai[bot]', CODERABBIT_SUMMARY), { github: fakeGithub([old]) });
+    expect(github.calls.update).toHaveLength(1);
+    expect(github.calls.update[0]).toMatchObject({ comment_id: 900 });
+    expect(github.calls.update[0].body).toContain('対象外');
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('自分の通知は検査せず、API も呼ばない', async () => {
+    const own = commentEvent(BOT, `${config.marker}:public-comment-1\n公開内容チェック: 要確認`);
+    const { github, core } = await run(own);
+    expect(github.calls.paginate).toBe(0);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('件名だけの編集は本文を検査せず、API も呼ばない', async () => {
+    const ctx = context('issues', {
+      action: 'edited',
+      changes: { title: { from: '旧' } },
+      issue: { number: 3, body: join('gh', 'p_', 'abcdefghijkl'), user: { login: 'someone' }, title: '新', labels: [] },
+    });
+    const { github, core } = await run(ctx);
+    expect(github.calls.paginate).toBe(0);
+    expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('本文の編集なら検査する', async () => {
+    const ctx = context('issues', {
+      action: 'edited',
+      changes: { body: { from: '旧' } },
+      issue: { number: 3, body: join('gh', 'p_', 'abcdefghijkl'), user: { login: 'someone' }, title: '[SBI] 作業', labels: [] },
+    });
+    const { core } = await run(ctx);
+    expect(core.log.failed).toHaveLength(1);
+  });
+
+  test('消えたコメントは、自分の通知だけを消す', async () => {
+    const marker = `${config.marker}:public-comment-11`;
+    const mine = { id: 901, body: `${marker}\n要確認`, user: { login: BOT } };
+    const copied = { id: 902, body: `${marker}\n要確認`, user: { login: 'someone' } };
+    const ctx = context('issue_comment', {
+      action: 'deleted',
+      issue: { number: 5 },
+      comment: { id: 11, body: 'x', user: { login: 'someone' } },
+    });
+    const { github, core } = await run(ctx, { github: fakeGithub([copied, mine]) });
+    expect(github.calls.del).toEqual([expect.objectContaining({ comment_id: 901 })]);
+    expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('赤の時は規則名と行番号だけの通知を作り、setFailed を呼ぶ', async () => {
+    const secret = join('gh', 'p_', 'abcdefghijkl');
+    const { github, core } = await run(commentEvent('someone', `ふつうの行\n${secret}`));
+    expect(github.calls.create).toHaveLength(1);
+    expect(github.calls.create[0].body).toContain('2行目');
+    expect(github.calls.create[0].body).not.toContain(secret);
+    expect(core.log.failed).toHaveLength(1);
+    expect(core.log.failed[0]).toContain('公開内容チェック');
+    expect(core.log.failed[0]).not.toContain(secret);
+  });
+
+  test('緑で、前の指摘が残っていれば OK に更新し、setFailed は呼ばない', async () => {
+    const marker = `${config.marker}:public-comment-11`;
+    const old = { id: 903, body: `${marker}\n公開内容チェック: 要確認`, user: { login: BOT } };
+    const { github, core } = await run(commentEvent('someone', 'ふつうの文'), { github: fakeGithub([old]) });
+    expect(github.calls.update).toHaveLength(1);
+    expect(github.calls.update[0].body).toContain('OK');
+    expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('持ち主の規則は判定に効き、無ければ通る', async () => {
+    const rules = JSON.stringify([{ id: 'customer', pattern: 'Zetacorp', flags: 'i' }]);
+    const withRules = await run(commentEvent('someone', 'Zetacorp の話'), { env: { PUBLIC_TEXT_RULES: rules } });
+    expect(withRules.core.log.failed).toHaveLength(1);
+    expect(withRules.core.log.failed[0]).toContain('持ち主の規則 1 番目');
+    expect(withRules.github.calls.create[0].body).not.toContain('Zetacorp');
+    expect(withRules.github.calls.create[0].body).not.toContain('customer');
+    const without = await run(commentEvent('someone', 'Zetacorp の話'));
+    expect(without.core.log.failed).toEqual([]);
+  });
+
+  test('追加の禁止語（secret）も判定に効く', async () => {
+    const { core } = await run(commentEvent('someone', 'Acmeword の話'), { env: { PUBLIC_TEXT_EXTRA: 'Acmeword' } });
+    expect(core.log.failed).toHaveLength(1);
+    expect(core.log.failed[0]).toContain('追加の禁止語 1 番目');
+    expect(core.log.failed[0]).not.toContain('Acmeword');
+  });
+
+  test('通知を書けなくても例外で止めず、規則名と行番号だけを警告に残して setFailed する', async () => {
+    const secret = join('gh', 'p_', 'abcdefghijkl');
+    const failing = fakeGithub([], { createError: Object.assign(new Error('Resource not accessible by integration'), { status: 403 }) });
+    const { core } = await run(commentEvent('someone', `行1\n${secret}`), { github: failing });
+    expect(core.log.warning.some((w) => w.includes('403') && w.includes('2行目'))).toBe(true);
+    expect(core.log.warning.join('\n')).not.toContain(secret);
+    expect(core.log.failed).toHaveLength(1);
+  });
+
+  test('fork の PR で secret が空なら、効いていないことを警告に残す', async () => {
+    const ctx = context('pull_request_review', {
+      action: 'submitted',
+      pull_request: { number: 8, head: { repo: { fork: true } } },
+      review: { id: 202, body: 'ふつうの文', user: { login: 'someone' } },
+    });
+    const { core } = await run(ctx);
+    expect(core.log.warning.some((w) => w.startsWith('fork PR'))).toBe(true);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('PR 本文は書き方チェックでも赤にする', async () => {
+    const ctx = context('pull_request_target', {
+      action: 'opened',
+      pull_request: { number: 9, body: 'ただの一行', user: { login: 'someone' }, draft: false },
+    });
+    const { github, core } = await run(ctx);
+    expect(github.calls.create.some((c) => c.body.includes('書き方チェック'))).toBe(true);
+    expect(core.log.failed.some((m) => m.includes('書き方チェック'))).toBe(true);
+  });
+
+  test('[SBI] の件名の issue は書き方チェックを飛ばして通る', async () => {
+    const ctx = context('issues', {
+      action: 'opened',
+      issue: { number: 4, body: '### メモ（任意）', user: { login: 'someone' }, title: '[SBI] 作業', labels: [] },
+    });
+    const { github, core } = await run(ctx);
+    expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+});
+
 describe('workflow の配線', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/text-checks.yml'), 'utf8');
 
@@ -470,6 +711,17 @@ describe('workflow の配線', () => {
     expect(workflow).toContain('types: [opened, edited, reopened, labeled, unlabeled]');
     expect(workflow).toContain('types: [opened, edited, reopened, ready_for_review, converted_to_draft]');
     expect(workflow.match(/types: \[created, edited, deleted\]/g)).toHaveLength(2);
+  });
+
+  test('処理の本体は yml に書かず caller の runTextChecks を呼ぶだけにする（テストで動かせるように）', () => {
+    expect(workflow).toContain('checks.runTextChecks({ github, core, context, env: process.env })');
+    expect(workflow).not.toContain('github.rest.issues');
+    expect(workflow).not.toContain('core.setFailed');
+  });
+
+  test('件名だけの編集は本文の検査と別の concurrency の鍵にして、本文の検査を取り消させない', () => {
+    expect(workflow).toContain("(github.event.action == 'edited' && !github.event.changes.body && 'meta')");
+    expect(workflow).toContain("|| 'body' }}");
   });
 
   test('PR のコードは取り出さず、secret は2種を環境変数で受けて生の値は子プロセスへ渡さない', () => {

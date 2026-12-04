@@ -7,6 +7,13 @@
     "renovate[bot]",
     "devin-ai-integration[bot]"
   ],
+  "skipPublicActors": [
+    "dependabot[bot]",
+    "coderabbitai[bot]",
+    "vercel[bot]",
+    "devin-ai-integration[bot]",
+    "chatgpt-codex-connector[bot]"
+  ],
   "skipIssueLabels": [
     "alert",
     "security-alert",
