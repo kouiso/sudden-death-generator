@@ -40,7 +40,7 @@ PR_SECTIONS = [
 LINK = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\s+([\w.\-]+/[\w.\-]+)?#\d+")
 ISSUE_URL = re.compile(r"https?://github\.com/[\w.\-]+/[\w.\-]+/issues/\d+", re.I)
 HASH_ISSUE = re.compile(r"(^|[^A-Za-z0-9_])#\d+\b")
-HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 EMPTY_WORDS = {"", "-", "ー", "なし", "未記入", "tbd", "todo", "n/a"}
 WIDTH = str.maketrans({
     "（": "(", "）": ")", "［": "[", "］": "]", "｛": "{", "｝": "}",
@@ -54,18 +54,47 @@ class ConfigError(ValueError):
 
 
 def sections(text):
-    """見出しごとに本文を分ける。返り値は {見出しの文字: 中身}。"""
-    out, current, buf = {}, None, []
+    """見出しごとに本文を分ける。返り値は {見出しの文字: 中身}。
+
+    深さに関係なく全ての見出しを拾う。文書の題名（# の行）が先にあっても、
+    その下の ## の必須欄を親の中身だけにしないため。
+    小見出しの中身は、開いている親の欄の中身にも入れる。欄の中身を小見出し以下に
+    書く形で、親の欄が空扱いになるのを防ぐため。
+    フェンス（``` または ~~~）の中の # 始まりの行はコードなので見出しにしない。
+    同じ名前の見出しが2回出たら中身をつなげる。
+    """
+    def merge(title, body):
+        out[title] = (out[title] + "\n" + body).strip("\n") if title in out else body
+
+    def close(level):
+        while open_sections and open_sections[-1][1] >= level:
+            title, _, buf = open_sections.pop()
+            merge(title, "\n".join(buf))
+
+    out = {}
+    open_sections = []
+    fence = None
     for line in text.splitlines():
-        m = HEADING.match(line)
+        fence_match = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if fence_match:
+            marker = fence_match.group(1)[0]
+            if fence is None:
+                fence = marker
+            elif fence == marker:
+                fence = None
+        m = HEADING.match(line) if fence is None else None
         if m:
-            if current is not None:
-                out.setdefault(current, "\n".join(buf))
-            current, buf = m.group(1).strip(), []
-        elif current is not None:
-            buf.append(line)
-    if current is not None:
-        out.setdefault(current, "\n".join(buf))
+            level = len(m.group(1))
+            close(level)
+            # 見出しの行自体は親の中身に残す。小見出しだけが並んだ欄を、
+            # is_empty で「見出しだけ」と判定できるようにするため。
+            for _, _, parent_buf in open_sections:
+                parent_buf.append(line)
+            open_sections.append((m.group(2).strip(), level, []))
+        else:
+            for _, _, buf in open_sections:
+                buf.append(line)
+    close(0)
     return out
 
 
@@ -92,13 +121,22 @@ def heading_matches(title, names):
 
 def is_empty(body):
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
-    rest = [ln.strip().lstrip("-*• ").strip() for ln in body.splitlines()]
+    # チェックボックスの印（[ ]・[x]）は中身の有無に関係ないので外す。
+    # 外さないとフォーム初期値の「- [ ]」だけの欄が記入済みに見える。
+    # 小見出し行も外す。小見出しは sections で親の欄の中身に入るので、
+    # 見出しだけで本文が無い欄が記入済みに見えるのを防ぐため。
+    rest = [
+        re.sub(r"^\[\s*[xX]?\]\s*", "", ln.strip().lstrip("-*• ")).strip()
+        for ln in body.splitlines()
+        if not HEADING.match(ln)
+    ]
     return all(r.lower() in EMPTY_WORDS for r in rest)
 
 
 def has_issue_ref(body):
     """#番号、issue の URL、または Closes / Refs #番号 があれば True。"""
-    return bool(LINK.search(body) or ISSUE_URL.search(body) or HASH_ISSUE.search(body))
+    visible = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    return bool(LINK.search(visible) or ISSUE_URL.search(visible) or HASH_ISSUE.search(visible))
 
 
 def _known_labels(kind):
@@ -220,12 +258,14 @@ def check(text, kind, config=None):
     found = sections(text)
     problems = []
     for label, names, optional in section_plan(kind, cfg):
-        body = next((found[t] for t in found if heading_matches(t, names)), None)
-        if body is None:
+        bodies = [found[t] for t in found if heading_matches(t, names)]
+        if not bodies:
             if optional:
                 continue
             problems.append(f"見出し「{label}」がありません")
-        elif is_empty(body):
+            continue
+        body = "\n".join(bodies)
+        if is_empty(body):
             problems.append(f"「{label}」が未記入です")
         elif kind == "pr" and label == "関連Issue" and not has_issue_ref(body):
             problems.append("「関連Issue」に #番号 か issue の URL がありません")

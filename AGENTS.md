@@ -19,6 +19,8 @@ sudden-death-generator - kouiso プロジェクト。「突然の死」AA をリ
 npm ci
 ```
 
+`npm test` には `.github/scripts/text-checks.test.mjs` も入る。issue・PR 本文検査の本体が Python 3 のため、`python3` が PATH に必要。検査の対象・secret・写しの更新手順は `doc/text-checks.md` を見る。
+
 ### Code Style
 
 - 日本語でコメント・ドキュメントを記述（コメントは「なぜ」を書く）
