@@ -42,6 +42,13 @@ describe("review-pr skill", () => {
     expect(stale).toEqual([]);
   });
 
+  it("Approve は審査した head に固定し、取得失敗時の続行条件が一意に読める", () => {
+    const skill = readFileSync(files[0] ?? "", "utf8");
+    expect(skill).toContain("commit_id: <Phase 1 で保存した headRefOid>");
+    expect(skill).not.toContain("`GAPS_PRESENT` → do NOT post");
+    expect(skill).toContain("全部試しても取れんかった時だけ Phase 1.5b");
+  });
+
   it("人に聞いて止まる手順（AskUserQuestion・A/B/C/D の選択肢）が手順側に残っていない", () => {
     const skill = readFileSync(files[0] ?? "", "utf8");
     // Origin 節は過去の出来事の記録なので、手順の判定からは「Origin:」で始まる段落を除く。

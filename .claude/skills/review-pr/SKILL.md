@@ -115,7 +115,7 @@ Read the actual diff yourself. Verify every finding against real code. Zero genu
    パス参照。新しい URL・パスがゼロになるまで、最低2階層。
 3. 仕様の正本は **PBI**。しかも PBI の本文やなく**コメント欄**で決まっとることが多い。
    実装者が書いた SBI 本文や PR 本文を仕様として採用したらアカン。
-4. `GAPS_PRESENT` のまま subagent レビューへ進むな、投稿もするな。先に取り直す。
+4. `GAPS_PRESENT` では先に Phase 1.5 で取り直す。全部試しても取れんかった時だけ、Phase 1.5b の取得失敗報告を出し、未取得の URL を本文へ書いて取れた分で続ける。
 5. 免除は `closingIssuesReferences` が空 AND chore-only PR の時だけ。
 
 Detection: このスクリプトの出力より前にレビュー所見を1件でも書いた = VIOLATION。
@@ -626,7 +626,7 @@ it saw as `❌ 未取得`. Exit 0 = `ALL_FETCHED`, exit 3 = `GAPS_PRESENT` → P
 Writing the table by hand is banned: hand-fetching 13 linked issues is ~26 round trips, so under
 time pressure the fetch gets trimmed and the table gets written from memory of what was probably
 there. The script makes full fetch one call (~15s), so the cheap path and the correct path are the
-same path. **`GAPS_PRESENT` → do NOT post; close the gaps in Phase 1.5 first.**
+same path. **`GAPS_PRESENT` → close the gaps in Phase 1.5 first. 全部試しても取れんかった時だけ Phase 1.5b の取得失敗報告を付けて続け、未取得が残る間は Approve しない。**
 
 Detection: any review finding was stated before this script's output appeared = VIOLATION.
 Detection: a coverage table appears in the output but no invocation of the script precedes it = VIOLATION.
@@ -1493,7 +1493,7 @@ If SHA matches → proceed.
    verified, no follow-up request, no emoji line, no blank-line-separated sentence.
    Anything the reviewee must act on belongs in an inline comment or a separate issue,
    never in an Approve body.
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE` and `body: <approve_body>`. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `commit_id: <Phase 1 で保存した headRefOid>`, `event: APPROVE`, and `body: <approve_body>`. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。
 4. **Confirm**: report the PR URL and re-display the body verbatim.
 
 **Prohibited in 4b**:
