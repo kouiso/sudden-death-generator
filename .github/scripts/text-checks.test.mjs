@@ -134,6 +134,13 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
     });
   });
 
+  test('フェンスの中だけの必須見出しは数えず赤にする', () => {
+    const body = '```\n## 誰の判断待ち\n```\n## 背景\n書いた。\n## 今どこまで\n書いた。\n## 次にやること\n書いた。\n## 完了条件\n書いた。\n';
+    const r = caller.runFormatCheck(body, 'issue', CORE);
+    expect(r.ok).toBe(false);
+    expect(r.problems).toContain('見出し「誰の判断待ち」がありません');
+  });
+
   test('文書の題名があっても必須見出しを隠さない', () => {
     const pr = '# 作業メモ\n## 概要\n変えた。\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n';
     expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
@@ -147,7 +154,7 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
   });
 
   test('空の別名が、記入済みの正式な見出しを隠さない', () => {
-    const body = '## なぜ欲しいか（必須）\n\n### 背景\n書いた。\n\n### どうなったら終わりか（必須）\n- 通る\n';
+    const body = '## なぜ欲しいか\n\n## 背景\n書いた。\n## どうなったら終わりか\n- 通る\n';
     expect(caller.runFormatCheck(body, 'issue')).toEqual({ ok: true, problems: [] });
   });
 
