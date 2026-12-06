@@ -1,5 +1,5 @@
 {
-  "$comment": "sudden-death-generator 側の設定（#61）。判定の本体は .github/scripts/text-checks/（brain #110 の写し、見出しと規則は本体の定数）。ここには呼び出し側だけの設定を置く。追加の禁止語は secret PUBLIC_TEXT_EXTRA、依頼元から受け取る追加の正規表現は secret PUBLIC_TEXT_RULES に置き、公開リポには置かない。",
+  "$comment": "sudden-death-generator 側の設定（#61）。判定の本体は .github/scripts/text-checks/（kouiso/brain#110 の写し、見出しと規則は本体の定数）。ここには呼び出し側だけの設定を置く。追加の禁止語は secret PUBLIC_TEXT_EXTRA、依頼元から受け取る追加の正規表現は secret PUBLIC_TEXT_RULES に置き、公開リポには置かない。",
   "marker": "<!-- text-checks:61 -->",
   "skipActors": [
     "github-actions[bot]",
