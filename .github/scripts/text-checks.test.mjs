@@ -502,7 +502,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
 
   const BOT = 'github-actions[bot]';
 
-  function fakeGithub(existing = [], { createError = null, updateError = null } = {}) {
+  function fakeGithub(existing = [], { createError = null, updateError = null, deleteError = null } = {}) {
     const calls = { paginate: 0, create: [], update: [], del: [] };
     return {
       calls,
@@ -522,6 +522,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
             calls.update.push(a);
           },
           deleteComment: async (a) => {
+            if (deleteError) throw deleteError;
             calls.del.push(a);
           },
         },
@@ -639,6 +640,17 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     expect(core.log.failed).toHaveLength(1);
   });
 
+  test('[SBI] の判定は先頭だけで、名前の一部を含む件名は対象にする', async () => {
+    for (const title of ['X[SBI] 作業', '[SB] 作業']) {
+      const ctx = context('issues', {
+        action: 'opened',
+        issue: { number: 4, body: '### メモ（任意）', user: { login: 'someone' }, title, labels: [] },
+      });
+      const { core } = await run(ctx);
+      expect(core.log.failed.some((m) => m.includes('書き方チェック'))).toBe(true);
+    }
+  });
+
   test('消えたコメントは、自分の通知だけを消す', async () => {
     const marker = `${config.marker}:public-comment-11`;
     const mine = { id: 901, body: `${marker}\n要確認`, user: { login: BOT } };
@@ -651,6 +663,21 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     const { github, core } = await run(ctx, { github: fakeGithub([copied, mine]) });
     expect(github.calls.del).toEqual([expect.objectContaining({ comment_id: 901 })]);
     expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('消えたコメントの通知を消せなくても警告に留める', async () => {
+    const marker = `${config.marker}:public-comment-11`;
+    const mine = { id: 901, body: `${marker}
+要確認`, user: { login: BOT } };
+    const ctx = context('issue_comment', {
+      action: 'deleted',
+      issue: { number: 5 },
+      comment: { id: 11, body: 'x', user: { login: 'someone' } },
+    });
+    const failing = fakeGithub([mine], { deleteError: Object.assign(new Error('forbidden'), { status: 403 }) });
+    const { core } = await run(ctx, { github: failing });
+    expect(core.log.warning.some((w) => w.includes('403'))).toBe(true);
     expect(core.log.failed).toEqual([]);
   });
 

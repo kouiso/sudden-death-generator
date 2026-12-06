@@ -305,9 +305,16 @@ async function runTextChecks({ github, core, context, env = process.env, config 
 
   // 消えたコメントを検査しても直しようがない。残っている指摘は自分の通知だけなので消す。
   if (target.action === 'deleted') {
-    const removed = await deleteMarkedComment({
-      github, owner, repo, existing, marker: `${config.marker}:${target.key}`,
-    });
+    let removed = false;
+    try {
+      removed = await deleteMarkedComment({
+        github, owner, repo, existing, marker: `${config.marker}:${target.key}`,
+      });
+    } catch (error) {
+      // 消えた本人の投稿はもう公開されていない。fork などで通知だけ消せない時に
+      // 検査を赤くすると、直せない利用者側の操作を何度も赤くするだけなので警告に留める。
+      core.warning(`通知コメントを消せませんでした（${error?.status ?? 'error'}）。`);
+    }
     core.info(removed ? 'Deleted the notification for the removed comment.' : 'The comment was removed; no notification existed.');
     return;
   }
