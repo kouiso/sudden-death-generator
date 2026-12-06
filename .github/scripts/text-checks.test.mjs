@@ -222,7 +222,7 @@ describe('イベントと公式コメントの判定', () => {
     expect(caller.hasBodyChange('opened', undefined)).toBe(true);
     expect(caller.hasBodyChange('reopened', undefined)).toBe(true);
     expect(caller.hasBodyChange('edited', { body: { from: 'old' } })).toBe(true);
-    expect(caller.hasBodyChange('edited', { title: { from: 'old' } })).toBe(false);
+    expect(caller.hasBodyChange('edited', { title: { from: 'old' } })).toBe(true);
     expect(caller.hasBodyChange('edited', undefined)).toBe(false);
   });
 
@@ -468,7 +468,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
 
   const BOT = 'github-actions[bot]';
 
-  function fakeGithub(existing = [], { createError = null } = {}) {
+  function fakeGithub(existing = [], { createError = null, updateError = null } = {}) {
     const calls = { paginate: 0, create: [], update: [], del: [] };
     return {
       calls,
@@ -484,6 +484,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
             calls.create.push(a);
           },
           updateComment: async (a) => {
+            if (updateError) throw updateError;
             calls.update.push(a);
           },
           deleteComment: async (a) => {
@@ -581,16 +582,17 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     expect(core.log.failed).toEqual([]);
   });
 
-  test('件名だけの編集は本文を検査せず、API も呼ばない', async () => {
-    const ctx = context('issues', {
+  test('件名だけの編集でも、[SBI] の扱いを決め直す', async () => {
+    const body = '### メモ（任意）';
+    const mk = (title) => context('issues', {
       action: 'edited',
       changes: { title: { from: '旧' } },
-      issue: { number: 3, body: join('gh', 'p_', 'abcdefghijkl'), user: { login: 'someone' }, title: '新', labels: [] },
+      issue: { number: 3, body, user: { login: 'someone' }, title, labels: [] },
     });
-    const { github, core } = await run(ctx);
-    expect(github.calls.paginate).toBe(0);
-    expect(github.calls.create).toEqual([]);
-    expect(core.log.failed).toEqual([]);
+    const sbi = await run(mk('[SBI] 作業'));
+    expect(sbi.core.log.failed).toEqual([]);
+    const normal = await run(mk('ふつうの作業'));
+    expect(normal.core.log.failed.some((m) => m.includes('書き方チェック'))).toBe(true);
   });
 
   test('本文の編集なら検査する', async () => {
@@ -663,7 +665,15 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     const { core } = await run(commentEvent('someone', `行1\n${secret}`), { github: failing });
     expect(core.log.warning.some((w) => w.includes('403') && w.includes('2行目'))).toBe(true);
     expect(core.log.warning.join('\n')).not.toContain(secret);
-    expect(core.log.failed).toHaveLength(1);
+    expect(core.log.failed.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test('OK への更新に失敗したら静かに通さず setFailed する', async () => {
+    const marker = `${config.marker}:public-comment-11`;
+    const old = { id: 904, body: `${marker}\n公開内容チェック: 要確認`, user: { login: BOT } };
+    const failing = fakeGithub([old], { updateError: Object.assign(new Error('server'), { status: 500 }) });
+    const { core } = await run(commentEvent('someone', 'ふつうの文'), { github: failing });
+    expect(core.log.failed.some((m) => m.includes('通知コメントを書けません'))).toBe(true);
   });
 
   test('fork の PR で secret が空なら、効いていないことを警告に残す', async () => {

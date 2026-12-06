@@ -35,9 +35,10 @@ function shouldSkipFormat({ kind, author, labels = [], draft = false, title = ''
   return false;
 }
 
-// edited では件名だけの変更でもイベントが来る。changes.body がある時だけ本文を検査する。
+// edited では件名だけの変更でもイベントが来る。件名は [SBI] の書き方チェック対象を左右するため、
+// 件名の変更でも本文は同じでも判定をやり直す。
 function hasBodyChange(action, changes) {
-  return action !== 'edited' || Boolean(changes && changes.body);
+  return action !== 'edited' || Boolean(changes && (changes.body || changes.title));
 }
 
 // 検査した物（本文・コメント・レビュー）ごとに目印の鍵を分ける。
@@ -317,10 +318,16 @@ async function runTextChecks({ github, core, context, env = process.env, config 
     });
 
   const failures = [];
+  const notify = async ({ key, text, ok }) => {
+    const written = await writeNotification({ core, upsert, key, text, ok });
+    // OK への更新に失敗したまま緑にすると、公開の古い『要確認』が残る。
+    // fork では create/update が権限で落ちることがあるが、その場合も静かに通さない。
+    if (!written) failures.push('通知コメントを書けません');
+  };
 
   if (skipsPublicCheck(target.author, config)) {
     core.info('公開内容チェックは対象外のボットの投稿です。');
-    await writeNotification({ core, upsert, key: target.key, text: skippedPublicText(config, target.key), ok: true });
+    await notify({ key: target.key, text: skippedPublicText(config, target.key), ok: true });
   } else {
     const extraFile = writeExtraFile(env.PUBLIC_TEXT_EXTRA, env.RUNNER_TEMP);
     const ownerRules = loadOwnerRules(env.PUBLIC_TEXT_RULES);
@@ -332,17 +339,17 @@ async function runTextChecks({ github, core, context, env = process.env, config 
     if (ownerRules.status === 'unreadable') core.warning('owner rules unreadable');
 
     const pub = runPublicCheck(target.body, { extraFile, ownerRules });
-    await writeNotification({ core, upsert, key: target.key, text: formatReport('public', pub, config, target.key), ok: pub.ok });
+    await notify({ key: target.key, text: formatReport('public', pub, config, target.key), ok: pub.ok });
     if (!pub.ok) failures.push(`公開内容チェック: ${groupHits(pub.hits).map((g) => g.rule).join(', ')}`);
   }
 
   if (target.checksFormat) {
     if (!shouldSkipFormat(target, config)) {
       const fmt = runFormatCheck(target.body, target.kind === 'issue' ? 'issue' : 'pr');
-      await writeNotification({ core, upsert, key: 'format', text: formatReport('format', fmt, config), ok: fmt.ok });
+      await notify({ key: 'format', text: formatReport('format', fmt, config), ok: fmt.ok });
       if (!fmt.ok) failures.push(`書き方チェック: ${fmt.problems.length}件不足`);
     } else {
-      await writeNotification({ core, upsert, key: 'format', text: skippedFormatText(config), ok: true });
+      await notify({ key: 'format', text: skippedFormatText(config), ok: true });
     }
   }
 
