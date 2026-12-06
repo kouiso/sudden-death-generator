@@ -134,7 +134,8 @@ function loadOwnerRules(raw) {
 function runOwnerRules(text, owner) {
   if (owner.status === 'unreadable') return [{ rule: '持ち主の規則を読めません', line: null, count: 1 }];
   const hits = [];
-  (text || '').split(/\r?\n/).forEach((line, i) => {
+  // Python の splitlines と同じ区切りにそろえる。ずれると組み込み規則と持ち主の規則で行番号が違う。
+  (text || '').split(/\r\n|\r|\n|\v|\f|\x1c|\x1d|\x1e|\x85|\u2028|\u2029/).forEach((line, i) => {
     owner.rules.forEach(({ regex }, ruleIndex) => {
       regex.lastIndex = 0;
       const count = [...line.matchAll(regex)].filter((m) => m[0] !== '').length;

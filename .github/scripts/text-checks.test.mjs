@@ -456,6 +456,12 @@ describe('持ち主の規則（secret PUBLIC_TEXT_RULES）', () => {
     const owner = caller.loadOwnerRules('[{"id":"empty","pattern":"x*"}]');
     expect(caller.runPublicCheck('abc', { ownerRules: owner }).ok).toBe(true);
   });
+
+  test('単独の CR があっても Python 側と同じ行番号で数える', () => {
+    const owner = caller.loadOwnerRules('[{"id":"customer","pattern":"Zetacorp"}]');
+    const r = caller.runPublicCheck('1行目\rZetacorp', { ownerRules: owner });
+    expect(r.hits).toEqual([{ rule: '持ち主の規則 1 番目', line: 2, count: 1 }]);
+  });
 });
 
 describe('メールアドレスの扱い', () => {
