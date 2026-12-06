@@ -3,7 +3,7 @@
 // ③呼び出し側（text-checks-caller.cjs）が規則名だけを返し、当たった文字や追加の語を出さないことを確かめる。
 // 秘密の形の例は、検査ツールに本物と間違われないよう文字をつないで作る（どれも作り物）。
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -214,6 +214,57 @@ describe('公開内容チェック（呼び出し側）', () => {
   test('本文が空なら公開内容は OK（本体の終了コード 2）', () => {
     expect(caller.runPublicCheck('').ok).toBe(true);
     expect(caller.runPublicCheck('  \n').ok).toBe(true);
+  });
+
+  const withFakePython = (script, fn) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fake-python-'));
+    const bin = path.join(dir, 'python3');
+    writeFileSync(bin, script);
+    chmodSync(bin, 0o755);
+    const oldPath = process.env.PATH;
+    process.env.PATH = dir;
+    try {
+      return fn(dir);
+    } finally {
+      process.env.PATH = oldPath;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  test('python3 が無い時は公開内容チェックを素通りさせず失敗にする', () => {
+    const oldPath = process.env.PATH;
+    process.env.PATH = mkdtempSync(path.join(tmpdir(), 'no-python-'));
+    try {
+      expect(() => caller.runPublicCheck('x')).toThrow();
+    } finally {
+      process.env.PATH = oldPath;
+    }
+  });
+
+  test('公開内容チェックの出力が JSON でない時は素通りさせず失敗にする', () => {
+    withFakePython('#!/bin/sh\necho not-json\n', () => {
+      expect(() => caller.runPublicCheck('x')).toThrow();
+    });
+  });
+
+  test('書き方チェックの終了コード 2（設定の誤り）も素通りさせない', () => {
+    expect(() => caller.runFormatCheck('x', 'issue', { configFile: '/no/such/config.json' })).toThrow();
+  });
+
+  test('子プロセスへ生の secret を渡さない', () => {
+    withFakePython('#!/bin/sh\nprintf "%s|%s|%s|%s" "${PUBLIC_TEXT_EXTRA-unset}" "${PUBLIC_TEXT_RULES-unset}" "${PUBLIC_TEXT_EXTRA_FILE-unset}" "${TEXT_CHECKS_CONFIG-unset}" > "$FAKE_ENV_OUT"\necho \'{"hits":[],"notices":[]}\'\n', (dir) => {
+      const out = path.join(dir, 'env.txt');
+      const old = { ...process.env };
+      process.env.FAKE_ENV_OUT = out;
+      process.env.PUBLIC_TEXT_EXTRA = 'raw-extra';
+      process.env.PUBLIC_TEXT_RULES = 'raw-rules';
+      try {
+        expect(caller.runPublicCheck('ふつうの文').ok).toBe(true);
+        expect(readFileSync(out, 'utf8')).toBe('unset|unset|unset|unset');
+      } finally {
+        process.env = old;
+      }
+    });
   });
 });
 
