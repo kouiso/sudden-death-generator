@@ -188,6 +188,23 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
     const pr = '## 概要\n```md\n<!-- 例 -->\n```\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n<!-- テンプレートのメモ -->\n';
     expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
   });
+
+  test('関連Issueの正式な見出しは補足の子見出しより先に使う', () => {
+    const pr = '## 概要\n書いた。\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n### 関連 Issue の補足\n補足だけ。\n';
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
+  });
+
+  test('エスケープしたコメント開始記号は後続の見出しを消さない', () => {
+    const pr = '## 概要\n例: \\<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n';
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
+  });
+
+  test('空行をまたぐバッククォートで実コメントを隠せない', () => {
+    const pr = '## 概要\n`だけ\n\n<!--\n## 変更内容\n直した。\n-->\n## 関連Issue\nRefs #61\n`\n';
+    const r = caller.runFormatCheck(pr, 'pr', CORE);
+    expect(r.ok).toBe(false);
+    expect(r.problems).toContain('見出し「変更内容」がありません');
+  });
 });
 
 describe('公開内容チェック（呼び出し側）', () => {
@@ -202,6 +219,12 @@ describe('公開内容チェック（呼び出し側）', () => {
     const r = caller.runPublicCheck(`ふつうの1行目\n${text}`);
     expect(r.ok).toBe(false);
     expect(r.hits).toContainEqual({ rule, line: 2, count: 1 });
+  });
+
+  test('文末の句点が付いたメールアドレスも赤になる', () => {
+    const r = caller.runPublicCheck('連絡先は someone@example.com。');
+    expect(r.ok).toBe(false);
+    expect(r.hits).toContainEqual({ rule: 'メールアドレス', line: 1, count: 1 });
   });
 
   test('全角の円記号で書いた金額も赤になる', () => {
