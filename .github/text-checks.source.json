@@ -4,7 +4,7 @@
   "repo": "kouiso/brain",
   "issue": 110,
   "branch": "main",
-  "commit": "7dda74c41c52cf456be332d291195fc9dff9fbdb",
+  "commit": "577aed117c5af7081024d31573203cb57cca382e",
   "files": [
     {
       "path": ".github/scripts/text-checks/examples/README.md",
@@ -64,12 +64,12 @@
     {
       "path": ".github/scripts/text-checks/format_check.py",
       "source": "script/checks/format_check.py",
-      "sha256": "fe599fd20d59891dde6fd7b771669a4ef691b97822a68ff02e239cbeec4fcbba"
+      "sha256": "eca8601419a6f24be81bc91739396ce2b312114b8a5b8b41423da9dac75c0ca0"
     },
     {
       "path": ".github/scripts/text-checks/public_text_check.py",
       "source": "script/checks/public_text_check.py",
-      "sha256": "7c64bc85e75e5f199d9b14ccc4faa0f3126a291fffdd3ec8ab2f3fd8697bffad"
+      "sha256": "ba840335e96cc2676518ba47f293bb8b638ffcf054ecc943b19a68781ef462d2"
     }
   ],
   "upstream_note": "format_check.py の code span/fence 内 HTML 記号と public_text_check.py の全角円記号の修正を含む。切り戻しの追跡は kouiso/brain#329。"

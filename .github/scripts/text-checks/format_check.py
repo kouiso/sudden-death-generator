@@ -108,10 +108,12 @@ def strip_html_comments(text):
             else:
                 out.append(ch)
                 at_line_start = ch == "\n"
+                if ch == "\n" and i + 1 < end_of_text and text[i + 1] == "\n":
+                    code_ticks = 0
                 i += 1
             continue
 
-        if text.startswith("<!--", i):
+        if text.startswith("<!--", i) and not (i > 0 and text[i - 1] == "\\"):
             in_comment = True
             i += 4
             at_line_start = False
@@ -398,7 +400,10 @@ def check(text, kind, config=None):
     problems = []
     for label, names, optional in section_plan(kind, cfg):
         bodies = [found[t] for t in found if heading_matches(t, names)]
-        body = next((candidate for candidate in bodies if not is_empty(candidate)), bodies[0] if bodies else None)
+        exact_names = {normalize_title(n.get("text", "") if isinstance(n, dict) else n) for n in names}
+        exact_bodies = [found[t] for t in found if normalize_title(t) in exact_names and heading_matches(t, names)]
+        candidates = exact_bodies or bodies
+        body = next((candidate for candidate in candidates if not is_empty(candidate)), candidates[0] if candidates else None)
         if body is None:
             if optional:
                 continue
