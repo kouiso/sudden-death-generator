@@ -189,8 +189,18 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
     expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
   });
 
+  test('閉じていないコメント記号は本文として残し後続の見出しを欠落扱いしない', () => {
+    const pr = '## 概要\n例: <!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n';
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
+  });
+
+  test('全角スペースだけの行はインラインコードの空行にしない', () => {
+    const pr = '## 概要\n`だけ\n　\n<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n`\n';
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
+  });
+
   test('偶数個のバックスラッシュの後のコメント記号は実コメントとして扱う', () => {
-  const pr = '## 概要\n例: \\\\<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n';
+  const pr = '## 概要\n例: \\\\<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n-->\n';
   const r = caller.runFormatCheck(pr, 'pr', CORE);
   expect(r.ok).toBe(false);
   expect(r.problems).toContain('見出し「変更内容」がありません');
