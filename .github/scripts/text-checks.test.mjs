@@ -157,6 +157,20 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
     expect(r.ok).toBe(false);
     expect(r.problems).toContain('「関連Issue」に #番号 か issue の URL がありません');
   });
+
+  test('4個のフェンスの内側にある3個の行はフェンスを閉じない', () => {
+    const body = '````\n## 誰の判断待ち\n```\n````\n## 背景\n書いた。\n## 今どこまで\n書いた。\n## 次にやること\n書いた。\n## 完了条件\n書いた。\n';
+    const r = caller.runFormatCheck(body, 'issue', CORE);
+    expect(r.ok).toBe(false);
+    expect(r.problems).toContain('見出し「誰の判断待ち」がありません');
+  });
+
+  test('本文全体を HTML コメントで囲んでも見出しを数えず赤にする', () => {
+    const inner = '## 背景\n書いた。\n## 今どこまで\n書いた。\n## 次にやること\n書いた。\n## 誰の判断待ち\n書いた。\n## 完了条件\n書いた。\n';
+    const r = caller.runFormatCheck(`<!--\n${inner}-->`, 'issue', CORE);
+    expect(r.ok).toBe(false);
+    expect(r.problems).toContain('見出し「背景」がありません');
+  });
 });
 
 describe('公開内容チェック（呼び出し側）', () => {

@@ -71,16 +71,19 @@ def sections(text):
             title, _, buf = open_sections.pop()
             merge(title, "\n".join(buf))
 
+    # HTMLコメントの中の見出しは表示されないので、欄の判定へ入れない。
+    # コメントだけで囲んだ本文が通る抜け道を防ぐため、見出しを拾う前に外す。
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     out = {}
     open_sections = []
     fence = None
     for line in text.splitlines():
         fence_match = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
         if fence_match:
-            marker = fence_match.group(1)[0]
+            marker = fence_match.group(1)
             if fence is None:
                 fence = marker
-            elif fence == marker:
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
                 fence = None
         m = HEADING.match(line) if fence is None else None
         if m:
