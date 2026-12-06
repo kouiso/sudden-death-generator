@@ -1,10 +1,10 @@
 {
-  "$comment": "kouiso/brain#110 の本体（Python 3 標準ライブラリのみ）の写し。写しは一字も変えない。直すときは brain 側を直してから、commit を書き換えて写し直す。写しを手で直すと sha256 がずれて .github/scripts/text-checks.test.mjs が落ちる。いまの commit は kouiso/brain main ではなく kouiso/brain#327 の head。見出し解析の修正が main に入るまでの間だけ、この commit を使う。",
+  "$comment": "kouiso/brain#110 の本体（Python 3 標準ライブラリのみ）の写し。写しは一字も変えない。直すときは brain 側を直してから、commit を書き換えて写し直す。写しを手で直すと sha256 がずれて .github/scripts/text-checks.test.mjs が落ちる。いまの commit は brain main に入った修正を持つ commit。",
   "status": "vendored",
   "repo": "kouiso/brain",
   "issue": 110,
-  "branch": "refs/pull/327/head",
-  "commit": "9d689f8a93271e13174423cdc36a85f5588a87f9",
+  "branch": "main",
+  "commit": "7dda74c41c52cf456be332d291195fc9dff9fbdb",
   "files": [
     {
       "path": ".github/scripts/text-checks/examples/README.md",
@@ -64,14 +64,13 @@
     {
       "path": ".github/scripts/text-checks/format_check.py",
       "source": "script/checks/format_check.py",
-      "sha256": "f00a1ff2e13497fae0e3c254c0e6230d6c4902c0ddbe576a620e8a9d6bdcc97a"
+      "sha256": "fe599fd20d59891dde6fd7b771669a4ef691b97822a68ff02e239cbeec4fcbba"
     },
     {
       "path": ".github/scripts/text-checks/public_text_check.py",
       "source": "script/checks/public_text_check.py",
-      "sha256": "9325f3bcc661f48b695e1ffe4df2a8300d2f0ce1876d477f6303a7d005f2221b"
+      "sha256": "7c64bc85e75e5f199d9b14ccc4faa0f3126a291fffdd3ec8ab2f3fd8697bffad"
     }
   ],
-  "upstream_pr": 327,
-  "upstream_pr_note": "format_check.py の見出し解析修正（fenced code・文書タイトル・入れ子の見出し・空の別名・HTMLコメント内の issue 参照）を取り込むため。main に入ったら main の commit へ戻す。追跡は kouiso/brain#329。"
+  "upstream_note": "format_check.py の code span/fence 内 HTML 記号と public_text_check.py の全角円記号の修正を含む。切り戻しの追跡は kouiso/brain#329。"
 }

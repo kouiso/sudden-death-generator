@@ -178,6 +178,16 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
     expect(r.ok).toBe(false);
     expect(r.problems).toContain('見出し「背景」がありません');
   });
+
+  test('インラインコードのコメント開始記号は後続の見出しを消さない', () => {
+    const pr = '## 概要\n開始記号 `<!--` の説明を更新した\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n<!-- テンプレートのメモ -->\n';
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
+  });
+
+  test('フェンス内のコメント開始記号は後続の見出しを消さない', () => {
+    const pr = '## 概要\n```md\n<!-- 例 -->\n```\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n<!-- テンプレートのメモ -->\n';
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
+  });
 });
 
 describe('公開内容チェック（呼び出し側）', () => {
@@ -192,6 +202,12 @@ describe('公開内容チェック（呼び出し側）', () => {
     const r = caller.runPublicCheck(`ふつうの1行目\n${text}`);
     expect(r.ok).toBe(false);
     expect(r.hits).toContainEqual({ rule, line: 2, count: 1 });
+  });
+
+  test('全角の円記号で書いた金額も赤になる', () => {
+    const r = caller.runPublicCheck('見積もりは￥120,000です');
+    expect(r.ok).toBe(false);
+    expect(r.hits).toContainEqual({ rule: '金額', line: 1, count: 1 });
   });
 
   test('知らせる文には規則の名前と行だけを書き、当たった文字は書かない', () => {

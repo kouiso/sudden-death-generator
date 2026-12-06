@@ -45,9 +45,40 @@ RULES = [
     ("弱点・攻撃の手順", r"(?i)(脆弱性|攻撃手順|攻撃の手順|exploit|payload|bypass|権限昇格|privilege escalation|injection)"),
     ("DBの名前・接続先",
      r"(?i)(postgres(ql)?://|mysql://|mongodb(\+srv)?://|neon\.tech|database_url|database_id|database_name|\bdb_?name\b|\bd1\b.*\bid\b)"),
-    ("金額", r"(?i)(¥\s*\d|\d[\d,]*\s*(円|万円)|\$\s*\d|\d[\d,.]*\s*(usd|jpy|ドル))"),
+    ("金額", r"(?i)([¥￥]\s*\d|\d[\d,]*\s*(円|万円)|\$\s*\d|\d[\d,.]*\s*(usd|jpy|ドル))"),
     ("メールアドレス", r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"),
 ]
+
+def count_money(line):
+    """金額らしい並びを線形に数える。長い数字列で正規表現の逆戻りを起こさないため。"""
+    count = len(re.findall(r"(?i)(?:[¥￥]|\$)\s*\d", line))
+    suffix = re.compile(r"\s*(?:円|万円|usd|jpy|ドル)", re.I)
+    for match in re.finditer(r"\d[\d,]*", line):
+        if suffix.match(line, match.end()):
+            count += 1
+    return count
+
+
+def count_email(line):
+    """メールアドレスらしい並びを @ 起点で数える。長い英数字列で逆戻りしないため。"""
+    local_chars = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+-")
+    domain_chars = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-")
+    count = 0
+    for at in (i for i, ch in enumerate(line) if ch == "@"):
+        left = at
+        while left > 0 and line[left - 1] in local_chars:
+            left -= 1
+        right = at + 1
+        while right < len(line) and line[right] in domain_chars:
+            right += 1
+        local = line[left:at]
+        domain = line[at + 1:right]
+        if local and "." in domain:
+            tld = domain.rsplit(".", 1)[-1]
+            if len(tld) >= 2 and tld.isalpha():
+                count += 1
+    return count
+
 
 NOTICES = [
     ("注意: パス", r"(?i)(\b[A-Z]:\\|/workspace|/home/|/Users/|/private/tmp|~/|/mnt/|/cursor/stores|/opt/)"),
@@ -79,7 +110,12 @@ def check(text, extra=()):
     for n, line in enumerate(text.splitlines(), 1):
         stripped = ALLOWED_URL.sub(" ", line)
         for name, pat in RULES:
-            c = len(re.findall(pat, stripped if name in URL_SENSITIVE else line))
+            if name == "金額":
+                c = count_money(line)
+            elif name == "メールアドレス":
+                c = count_email(line)
+            else:
+                c = len(re.findall(pat, stripped if name in URL_SENSITIVE else line))
             if c:
                 hits.append((name, n, c))
         for name, pat in NOTICES:
