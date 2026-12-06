@@ -646,7 +646,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     const ctx = context('issue_comment', {
       action: 'deleted',
       issue: { number: 5 },
-      comment: { id: 11, body: 'x', user: { login: 'someone' } },
+      comment: { id: 11, body: join('gh', 'p_', 'abcdefghijkl'), user: { login: 'someone' } },
     });
     const { github, core } = await run(ctx, { github: fakeGithub([copied, mine]) });
     expect(github.calls.del).toEqual([expect.objectContaining({ comment_id: 901 })]);
@@ -738,6 +738,21 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     });
     const { github, core } = await run(ctx);
     expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+
+  test('[SBI] へ切り替わった時は、古い書き方の指摘を対象外へ更新する', async () => {
+    const marker = `${config.marker}:format`;
+    const old = { id: 905, body: `${marker}
+書き方チェック: 足りない項目があります`, user: { login: BOT } };
+    const ctx = context('issues', {
+      action: 'edited',
+      changes: { title: { from: 'ふつう' } },
+      issue: { number: 4, body: '### メモ（任意）', user: { login: 'someone' }, title: '[SBI] 作業', labels: [] },
+    });
+    const { github, core } = await run(ctx, { github: fakeGithub([old]) });
+    expect(github.calls.update).toHaveLength(1);
+    expect(github.calls.update[0].body).toContain('対象外');
     expect(core.log.failed).toEqual([]);
   });
 });
