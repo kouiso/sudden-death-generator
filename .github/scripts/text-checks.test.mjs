@@ -395,6 +395,13 @@ describe('公式コメントの upsert', () => {
     expect(await run([botComment(`${marker}\nNG`)], `${marker}\nNG`, false)).toEqual({ result: 'none', calls: [] });
   });
 
+  test('通知の鍵は 1 と 11 を取り違えない', async () => {
+    const eleven = botComment(`${marker}-11\nNG`, 11);
+    const one = botComment(`${marker}-1\nNG`, 1);
+    const found = caller.findMarkedComment([eleven, one], `${marker}-1`);
+    expect(found).toBe(one);
+  });
+
   test('対象外になった時は既存の指摘を対象外の文へ書き換えられる', async () => {
     const text = caller.skippedFormatText(config);
     const changed = await run([botComment(`${config.marker}:format\nNG`, 9)], text, true, `${config.marker}:format`);
