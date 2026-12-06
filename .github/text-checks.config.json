@@ -9,8 +9,7 @@
   ],
   "skipPublicActors": [
     "dependabot[bot]",
-    "coderabbitai[bot]",
-    "vercel[bot]"
+    "coderabbitai[bot]"
   ],
   "skipIssueLabels": [
     "alert",

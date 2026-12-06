@@ -631,11 +631,10 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     expect(core.log.failed).toEqual([]);
   });
 
-  test('CodeRabbit のまとめ・レビューコメントと Vercel のコメントは赤にも通知にもならない', async () => {
+  test('CodeRabbit のまとめとレビューコメントは赤にも通知にもならない', async () => {
     for (const [login, body] of [
       ['coderabbitai[bot]', CODERABBIT_SUMMARY],
       ['coderabbitai[bot]', CODERABBIT_REVIEW_COMMENT],
-      ['vercel[bot]', VERCEL_COMMENT],
     ]) {
       const { github, core } = await run(commentEvent(login, body));
       expect(github.calls.create).toEqual([]);
@@ -644,7 +643,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
   });
 
   test('許可していない投稿者が同じ文を書けば検査して赤にする（ボットでも未知なら対象）', async () => {
-    for (const login of ['someone', 'unknown-app[bot]', 'devin-ai-integration[bot]', 'chatgpt-codex-connector[bot]']) {
+    for (const login of ['someone', 'unknown-app[bot]', 'devin-ai-integration[bot]', 'chatgpt-codex-connector[bot]', 'vercel[bot]']) {
       const { github, core } = await run(commentEvent(login, DEPENDABOT_PR));
       expect(github.calls.create).toHaveLength(1);
       expect(core.log.failed).toHaveLength(1);

@@ -7,7 +7,7 @@
 - issue と PR の本文: 書き方チェックと公開内容チェック
 - issue コメント、PR の会話コメント、レビュー本文、レビューコメント: 公開内容チェック
 
-公開内容チェックは、`.github/text-checks.config.json` の `skipPublicActors` に書いた既知のボット（Dependabot・CodeRabbit・Vercel）の投稿では動かさない。Dependabot の定型文の `npm_and_yarn`、CodeRabbit の定型文の `bypassed` が鍵・攻撃の規則に当たって赤になるため。Devin・Codex の投稿は利用者の投稿と同じく検査する。ここに無い投稿者は、未知のボットも含めて検査する。
+公開内容チェックは、`.github/text-checks.config.json` の `skipPublicActors` に書いた既知のボット（Dependabot・CodeRabbit）の投稿では動かさない。Dependabot の定型文の `npm_and_yarn`、CodeRabbit の定型文の `bypassed` が鍵・攻撃の規則に当たって赤になるため。Vercel・Devin・Codex の投稿は利用者の投稿と同じく検査する。ここに無い投稿者は、未知のボットも含めて検査する。
 
 公開内容チェックでは、当たった文字そのものをコメントやログへ出さない。出るのは規則名または規則番号、行番号、件数だけ。本文やコメントの自動編集・自動削除はしない。
 
