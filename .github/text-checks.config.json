@@ -10,9 +10,7 @@
   "skipPublicActors": [
     "dependabot[bot]",
     "coderabbitai[bot]",
-    "vercel[bot]",
-    "devin-ai-integration[bot]",
-    "chatgpt-codex-connector[bot]"
+    "vercel[bot]"
   ],
   "skipIssueLabels": [
     "alert",

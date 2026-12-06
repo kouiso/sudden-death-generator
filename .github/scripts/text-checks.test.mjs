@@ -557,7 +557,7 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
   });
 
   test('許可していない投稿者が同じ文を書けば検査して赤にする（ボットでも未知なら対象）', async () => {
-    for (const login of ['someone', 'unknown-app[bot]']) {
+    for (const login of ['someone', 'unknown-app[bot]', 'devin-ai-integration[bot]', 'chatgpt-codex-connector[bot]']) {
       const { github, core } = await run(commentEvent(login, DEPENDABOT_PR));
       expect(github.calls.create).toHaveLength(1);
       expect(core.log.failed).toHaveLength(1);
