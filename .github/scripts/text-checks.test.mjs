@@ -200,20 +200,20 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
   });
 
   test('偶数個のバックスラッシュの後のコメント記号は実コメントとして扱う', () => {
-  const pr = '## 概要\n例: \\\\<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n-->\n';
-  const r = caller.runFormatCheck(pr, 'pr', CORE);
-  expect(r.ok).toBe(false);
-  expect(r.problems).toContain('見出し「変更内容」がありません');
-});
+    const pr = '## 概要\n例: \\\\<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n-->\n';
+    const r = caller.runFormatCheck(pr, 'pr', CORE);
+    expect(r.ok).toBe(false);
+    expect(r.problems).toContain('見出し「変更内容」がありません');
+  });
 
-test('空白だけの行でもバッククォートの対を切る', () => {
-  const pr = '## 概要\n`だけ\n   \n<!--\n## 変更内容\n直した。\n-->\n## 関連Issue\nRefs #61\n`\n';
-  const r = caller.runFormatCheck(pr, 'pr', CORE);
-  expect(r.ok).toBe(false);
-  expect(r.problems).toContain('見出し「変更内容」がありません');
-});
+  test('空白だけの行でもバッククォートの対を切る', () => {
+    const pr = '## 概要\n`だけ\n   \n<!--\n## 変更内容\n直した。\n-->\n## 関連Issue\nRefs #61\n`\n';
+    const r = caller.runFormatCheck(pr, 'pr', CORE);
+    expect(r.ok).toBe(false);
+    expect(r.problems).toContain('見出し「変更内容」がありません');
+  });
 
-test('関連Issueの正式な見出しは補足の子見出しより先に使う', () => {
+  test('関連Issueの正式な見出しは補足の子見出しより先に使う', () => {
     const pr = '## 概要\n書いた。\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n### 関連 Issue の補足\n補足だけ。\n';
     expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
   });
@@ -918,9 +918,9 @@ describe('workflow の配線', () => {
     expect(workflow).not.toContain('core.setFailed');
   });
 
-  test('件名だけの編集は本文の検査と別の concurrency の鍵にして、本文の検査を取り消させない', () => {
-    expect(workflow).toContain("(github.event.action == 'edited' && !github.event.changes.body && 'meta')");
-    expect(workflow).toContain("|| 'body' }}");
+  test('件名の編集も本文の編集も同じ concurrency の鍵にして、古い本文の回を取り消す', () => {
+    expect(workflow).not.toContain("'meta'");
+    expect(workflow).toContain("github.event.comment.id || github.event.review.id || 'body' }}");
   });
 
   test('PR のコードは取り出さず、secret は2種を環境変数で受けて生の値は子プロセスへ渡さない', () => {

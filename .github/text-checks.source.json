@@ -72,5 +72,5 @@
       "sha256": "ba840335e96cc2676518ba47f293bb8b638ffcf054ecc943b19a68781ef462d2"
     }
   ],
-  "upstream_note": "format_check.py の code span/fence 内 HTML 記号と public_text_check.py の全角円記号の修正を含む。切り戻しの追跡は kouiso/brain#329。"
+  "upstream_note": "format_check.py の code span/fence 内 HTML 記号と public_text_check.py の全角円記号の修正を含む。"
 }
