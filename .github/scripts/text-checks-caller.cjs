@@ -36,9 +36,10 @@ function shouldSkipFormat({ kind, author, labels = [], draft = false, title = ''
 }
 
 // edited では件名だけの変更でもイベントが来る。件名は [SBI] の書き方チェック対象を左右するため、
-// 件名の変更でも本文は同じでも判定をやり直す。
+// 件名の変更でも本文は同じでも判定をやり直す。base だけの変更でも現在の本文を検査し直し、
+// 直前の本文検査が取り消された時に古い通知を残さない。
 function hasBodyChange(action, changes) {
-  return action !== 'edited' || Boolean(changes && (changes.body || changes.title));
+  return action !== 'edited' || Boolean(changes && (changes.body || changes.title || changes.base));
 }
 
 // 検査した物（本文・コメント・レビュー）ごとに目印の鍵を分ける。
@@ -115,7 +116,7 @@ function isOwnNotification(target, config) {
 // 形: [{"id":"customer","pattern":"...","flags":"i"}]。無ければ "none"（組み込みの規則だけで判定する）。
 // 読めない時は "unreadable" にして検査を赤にする。理由はログに出さない（規則の中身が漏れないように）。
 function loadOwnerRules(raw) {
-  if (!raw?.trim()) return { status: 'none', rules: [] };
+  if (raw === undefined || raw === null || raw === '') return { status: 'none', rules: [] };
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return { status: 'unreadable', rules: [] };
@@ -244,6 +245,14 @@ function groupHits(hits) {
   return [...byRule.values()];
 }
 
+const GITHUB_COMMENT_LIMIT = 65536;
+
+function capComment(text) {
+  if (text.length <= GITHUB_COMMENT_LIMIT) return text;
+  const note = '\n…（GitHub のコメント上限を超えるため後ろを省略）';
+  return `${text.slice(0, GITHUB_COMMENT_LIMIT - note.length)}${note}`;
+}
+
 function formatReport(kind, result, config, key = kind) {
   const marker = `${config.marker}:${key}`;
   if (kind === 'public') {
@@ -251,24 +260,31 @@ function formatReport(kind, result, config, key = kind) {
       (n) => `- ${n.rule}: ${n.count}件、${n.line}行目（止めない。書いてよいか確かめる）`,
     );
     if (result.ok) {
-      return [
+      return capComment([
         `${marker}\n公開内容チェック: OK（当たった規則はありません）`,
         ...(notices.length ? ['注意だけで通す形が見つかりました。', ...notices] : []),
-      ].join('\n');
+      ].join('\n'));
     }
-    const rows = groupHits(result.hits).map((g) =>
-      g.lines.length ? `- ${g.rule}: ${g.count}件、${g.lines.join('・')}行目` : `- ${g.rule}`,
-    );
-    return [
+    const groups = groupHits(result.hits);
+    const build = (rows) => [
       marker,
       '公開内容チェック: 要確認',
       '公開リポに書いてはいけない形の文字が見つかりました。当たった文字はここには書きません。本文を直してください。',
       ...rows,
       ...(notices.length ? ['注意だけで通す形も見つかりました。', ...notices] : []),
     ].join('\n');
+    const rows = groups.map((g) =>
+      g.lines.length ? `- ${g.rule}: ${g.count}件、${g.lines.join('・')}行目` : `- ${g.rule}`,
+    );
+    const full = build(rows);
+    if (full.length <= GITHUB_COMMENT_LIMIT) return full;
+    // 行番号を全部並べると 65,536 文字の上限を超えることがある。規則名と件数は残し、
+    // 行番号だけを省略して通知自体は必ず作れる形にする。
+    const compactRows = groups.map((g) => `- ${g.rule}: ${g.count}件、行番号は通知の上限を超えるため省略`);
+    return capComment(build(compactRows));
   }
   if (result.ok) return `${marker}\n書き方チェック: OK`;
-  return [marker, '書き方チェック: 足りない項目があります', ...result.problems.map((p) => `- ${p}`)].join('\n');
+  return capComment([marker, '書き方チェック: 足りない項目があります', ...result.problems.map((p) => `- ${p}`)].join('\n'));
 }
 
 // 通知を書けない時（fork のレビュー系イベントや Dependabot は GITHUB_TOKEN が読み取り専用）に、
@@ -295,7 +311,7 @@ async function runTextChecks({ github, core, context, env = process.env, config 
     return;
   }
   if (!hasBodyChange(target.action, p.changes)) {
-    core.info('件名だけの編集なので、本文の検査はしません。');
+    core.info('本文・件名・base の変更が無い編集なので、本文の検査はしません。');
     return;
   }
 

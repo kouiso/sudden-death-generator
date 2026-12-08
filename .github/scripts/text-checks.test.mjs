@@ -265,6 +265,13 @@ describe('公開内容チェック（呼び出し側）', () => {
     expect(report).not.toContain('example.com');
   });
 
+  test('行番号が多すぎる時も規則名と件数を残して通知の上限に収める', () => {
+    const hits = Array.from({ length: 14000 }, (_, i) => ({ rule: '持ち主の規則 1 番目', line: i + 1, count: 1 }));
+    const report = caller.formatReport('public', { ok: false, hits, notices: [] }, config);
+    expect(report.length).toBeLessThanOrEqual(65536);
+    expect(report).toContain('- 持ち主の規則 1 番目: 14000件、行番号は通知の上限を超えるため省略');
+  });
+
   test('注意だけで通す形は結果の文に規則名と行番号だけで出る', () => {
     const r = caller.runPublicCheck('作業場は /Users/example/work にある');
     expect(r.ok).toBe(true);
@@ -553,6 +560,12 @@ describe('持ち主の規則（secret PUBLIC_TEXT_RULES）', () => {
     expect(caller.runPublicCheck('サンプル商事の件', { ownerRules: caller.loadOwnerRules('') }).ok).toBe(true);
   });
 
+  test('空白だけの規則設定は未設定扱いにせず赤にする', () => {
+    const owner = caller.loadOwnerRules('  \n  ');
+    expect(owner.status).toBe('unreadable');
+    expect(caller.runPublicCheck('ふつうの文', { ownerRules: owner }).ok).toBe(false);
+  });
+
   test('規則に当たると番号と行だけを出し、当たった文字や pattern・id は出さない', () => {
     const owner = caller.loadOwnerRules(rulesJson);
     expect(owner.status).toBe('ok');
@@ -753,6 +766,21 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     expect(core.log.failed).toHaveLength(1);
   });
 
+  test('base だけの編集でも現在の本文を検査し直す', async () => {
+    const ctx = context('pull_request_target', {
+      action: 'edited',
+      changes: { base: { ref: { from: 'old' } } },
+      pull_request: { number: 3, body: join('gh', 'p_', 'abcdefghijkl'), user: { login: 'someone' }, draft: false },
+    });
+    const { core } = await run(ctx);
+    expect(core.log.failed.some((m) => m.includes('公開内容チェック'))).toBe(true);
+  });
+
+  test('本文・件名・base が変わらない編集は検査しない', async () => {
+    expect(caller.hasBodyChange('edited', { milestone: { from: 1 } })).toBe(false);
+    expect(caller.hasBodyChange('edited', { base: { ref: { from: 'old' } } })).toBe(true);
+  });
+
   test('[SBI] の判定は先頭だけで、名前の一部を含む件名は対象にする', async () => {
     for (const title of ['X[SBI] 作業', '[SB] 作業']) {
       const ctx = context('issues', {
@@ -918,9 +946,11 @@ describe('workflow の配線', () => {
     expect(workflow).not.toContain('core.setFailed');
   });
 
-  test('件名の編集も本文の編集も同じ concurrency の鍵にして、古い本文の回を取り消す', () => {
-    expect(workflow).not.toContain("'meta'");
-    expect(workflow).toContain("github.event.comment.id || github.event.review.id || 'body' }}");
+  test('件名・本文は同じ concurrency の鍵にし、base だけの編集は別鍵で検査し直す', () => {
+    expect(workflow).toContain("!github.event.changes.body && !github.event.changes.title) && 'meta') || 'body' }}");
+    expect(workflow).toContain("github.event.comment.id || github.event.review.id");
+    expect(workflow).toContain('issues: write');
+    expect(workflow).not.toContain('pull-requests: write');
   });
 
   test('PR のコードは取り出さず、secret は2種を環境変数で受けて生の値は子プロセスへ渡さない', () => {

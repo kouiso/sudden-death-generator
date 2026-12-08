@@ -25,12 +25,12 @@ on:
 permissions:
   contents: read
   issues: write
-  pull-requests: write
 
 # 検査した物（本文・コメント・レビュー）ごとに分ける。番号だけだと、同じ issue に続けて来たコメントの検査が取り消される。
 # 件名の編集も本文の編集も全体を検査するので同じ 'body' の鍵にする。分けると、古い本文で検査した回が後から通知と赤緑を上書きする。
+# base だけの編集は検査をやり直すが 'meta' の鍵へ分け、走っている本文の検査を取り消さない。
 concurrency:
-  group: text-checks-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.comment.id || github.event.review.id || 'body' }}
+  group: text-checks-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.comment.id || github.event.review.id || ((github.event.action == 'edited' && !github.event.changes.body && !github.event.changes.title) && 'meta') || 'body' }}
   cancel-in-progress: true
 
 jobs:
