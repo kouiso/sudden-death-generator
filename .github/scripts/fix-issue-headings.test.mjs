@@ -50,6 +50,11 @@ describe('issue 見出しの自動修正', () => {
     expect(fixIssueHeadings(body)).toBe('- 例\n    ```md\n  ### 例\n  ```\n## 完了条件\n');
   });
 
+  test('深く字下げした閉じ印らしい行はコード例を終えない', () => {
+    const body = '### 背景\n```md\n    ```\n### 例\n```\n### 完了条件\n';
+    expect(fixIssueHeadings(body)).toBe('## 背景\n```md\n    ```\n### 例\n```\n## 完了条件\n');
+  });
+
   test('利用者が足した見出しは段を変えない', () => {
     const base = '### 背景\n書いた\n';
     const current = '### 背景\n書いた\n\n#### 利用者が足した見出し\n追記\n';

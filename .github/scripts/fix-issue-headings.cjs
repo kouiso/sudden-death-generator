@@ -6,7 +6,7 @@ function parseFenceLine(line) {
   const logical = line.endsWith('\r') ? line.slice(0, -1) : line;
   const match = logical.match(/^([ ]*)(`{3,}|~{3,})(.*)$/);
   if (!match) return null;
-  return { marker: match[2], rest: match[3] };
+  return { indent: match[1].length, marker: match[2], rest: match[3] };
 }
 
 function fixHeadingLine(line) {
@@ -20,7 +20,7 @@ function fixIssueHeadingLines(lines, editable) {
       const fenceLine = parseFenceLine(line);
       if (fence) {
         // 閉じフェンスに説明文字は付かない。付いた行はコード例の中身。
-        const closesFence = fenceLine && fenceLine.marker[0] === fence.marker && fenceLine.marker.length >= fence.length && !fenceLine.rest.trim();
+        const closesFence = fenceLine && Math.abs(fenceLine.indent - fence.indent) <= 3 && fenceLine.marker[0] === fence.marker && fenceLine.marker.length >= fence.length && !fenceLine.rest.trim();
         if (closesFence) {
           fence = null;
         }
@@ -29,7 +29,7 @@ function fixIssueHeadingLines(lines, editable) {
       if (fenceLine) {
         // バッククォートの開きフェンスの info string に ` は入らない。
         if (fenceLine.marker[0] !== '`' || !fenceLine.rest.includes('`')) {
-          fence = { marker: fenceLine.marker[0], length: fenceLine.marker.length };
+          fence = { indent: fenceLine.indent, marker: fenceLine.marker[0], length: fenceLine.marker.length };
         }
         return line;
       }
