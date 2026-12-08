@@ -1,0 +1,75 @@
+name: Text Checks
+
+# issue・PR 本文の書き方チェックと、issue・PR 本文・コメント・レビューの公開内容チェック（#61）。
+# 判定は brain #110 の本体の写し .github/scripts/text-checks/（Python 3 標準ライブラリのみ、出どころは
+# .github/text-checks.source.json）。呼び出しと知らせる文は .github/scripts/text-checks-caller.cjs、設定は .github/text-checks.config.json。
+# 本文の自動編集・自動削除はしない。目印つきのコメントを検査した物ごとに作り、直れば同じコメントを更新する。
+# 公開内容チェックは、config の skipPublicActors に書いた既知のボット以外の投稿で必ず動く（定型文の誤検知で赤になるため）。
+# 書き方チェックを飛ばすのは、ボット・下書き・対象外ラベル・[SBI] の件名の issue（caller の shouldSkipFormat）。
+# 処理の本体は caller の runTextChecks。yml には書かず、テストで動かせるようにしてある。
+# pull_request_target でも PR 側のコードは取り出さない（checkout は既定ブランチのまま）。
+# pull_request_review 系は GitHub の仕様で PR の merge commit 上の workflow が動く。fork では secret と書き込み権限が効かないので、
+# その場合は組み込み規則での検査までで、通知を書けないことは警告に出す（規則名と行番号だけ）。PR のコードはどのイベントでも取り出さない。
+on:
+  issues:
+    types: [opened, edited, reopened, labeled, unlabeled]
+  pull_request_target:
+    types: [opened, edited, reopened, ready_for_review, converted_to_draft]
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+  issues: write
+
+# 検査した物（本文・コメント・レビュー）ごとに分ける。番号だけだと、同じ issue に続けて来たコメントの検査が取り消される。
+# 件名の編集も本文の編集も全体を検査するので同じ 'body' の鍵にする。分けると、古い本文で検査した回が後から通知と赤緑を上書きする。
+# base だけの編集は検査をやり直すが 'meta' の鍵へ分け、走っている本文の検査を取り消さない。
+concurrency:
+  group: text-checks-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.comment.id || github.event.review.id || ((github.event.action == 'edited' && !github.event.changes.body && !github.event.changes.title) && 'meta') || 'body' }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check issue / PR text
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout default branch (no PR code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/text-checks/public_text_check.py
+            .github/scripts/text-checks/format_check.py
+            .github/scripts/text-checks-caller.cjs
+            .github/text-checks.config.json
+            .github/text-checks.headings.json
+          sparse-checkout-cone-mode: false
+      # 呼び出し側が既定ブランチへ入る前はファイルが無く Cannot find module で赤になる。無い間は検査を飛ばし、入った後に動く。
+      - name: Detect caller on default branch
+        id: caller
+        run: |
+          if [ -f .github/scripts/text-checks-caller.cjs ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::text-checks-caller.cjs is not on the default branch yet; skipping."
+          fi
+      - name: Run checks
+        if: steps.caller.outputs.present == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          # 追加の禁止語（1行1語、# で始まる行は注釈）と、依頼元から受け取る正規表現（JSON）。
+          # どちらもリポにもログにも置かない。禁止語は runner の一時ファイルに書いて本体へ PUBLIC_TEXT_EXTRA_FILE で渡す。
+          PUBLIC_TEXT_EXTRA: ${{ secrets.PUBLIC_TEXT_EXTRA }}
+          PUBLIC_TEXT_RULES: ${{ secrets.PUBLIC_TEXT_RULES }}
+        with:
+          script: |
+            const checks = require('./.github/scripts/text-checks-caller.cjs');
+            await checks.runTextChecks({ github, core, context, env: process.env });
