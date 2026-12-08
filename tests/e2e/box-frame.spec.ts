@@ -156,10 +156,10 @@ test.describe("行間を詰めても隣の行と重ならず、切れない", ()
         // 縦に並ぶ罫線は端が接するだけが正常。1CSS px を超える食い込みを重なりとみなす。
         expect(cur.bottom - next.top, `${i + 1}行目と${i + 2}行目のインクの食い込み(px)`).toBeLessThanOrEqual(1);
       }
-      // rowTop は整数の物理画素なので、実インクより最大1画素上を指す。その量子化分は切れとみなさない。
-      const topMeasureError = 1 / DPR;
-      expect(spans[0]!.top, "先頭行が上で切れない").toBeGreaterThanOrEqual(area.y - 0.5 - topMeasureError);
-      expect(spans.at(-1)!.bottom, "最終行が下で切れない").toBeLessThanOrEqual(area.y + area.height + 0.5);
+      // rowTop/rowBottom は整数の物理画素なので、実インクの端から最大1画素ずれる。その量子化分は切れとみなさない。
+      const measureError = 1 / DPR;
+      expect(spans[0]!.top, "先頭行が上で切れない").toBeGreaterThanOrEqual(area.y - 0.5 - measureError);
+      expect(spans.at(-1)!.bottom, "最終行が下で切れない").toBeLessThanOrEqual(area.y + area.height + 0.5 + measureError);
     });
   }
 });
