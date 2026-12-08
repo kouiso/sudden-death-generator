@@ -45,6 +45,11 @@ describe('issue 見出しの自動修正', () => {
     expect(fixIssueHeadings(body)).toBe('## 背景\r\n```md\r\n### 例\r\n```\r\n## 完了条件\r\n');
   });
 
+  test('箇条書きに字下げしたfenced codeの中の見出し例は書き換えない', () => {
+    const body = '- 例\n    ```md\n  ### 例\n  ```\n### 完了条件\n';
+    expect(fixIssueHeadings(body)).toBe('- 例\n    ```md\n  ### 例\n  ```\n## 完了条件\n');
+  });
+
   test('利用者が足した見出しは段を変えない', () => {
     const base = '### 背景\n書いた\n';
     const current = '### 背景\n書いた\n\n#### 利用者が足した見出し\n追記\n';

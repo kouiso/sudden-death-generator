@@ -1,8 +1,10 @@
 // issue フォームの本文は見出しが1段深くなるため、作成直後に ###→##・####→### へ戻す（#61）。
 // fenced code の中は表示される写しではなく入力例なので、見出しとして書き換えない。
 function parseFenceLine(line) {
+  // CRLF の行末を除いて読む。字下げの深いフェンスもコード例として残す方が、
+  // 利用者が書いた例を壊すより安全なので、ここでは空白の数を上限なく見る。
   const logical = line.endsWith('\r') ? line.slice(0, -1) : line;
-  const match = logical.match(/^([ ]{0,3})(`{3,}|~{3,})(.*)$/);
+  const match = logical.match(/^([ ]*)(`{3,}|~{3,})(.*)$/);
   if (!match) return null;
   return { marker: match[2], rest: match[3] };
 }
