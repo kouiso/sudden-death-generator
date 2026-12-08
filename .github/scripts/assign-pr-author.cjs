@@ -13,7 +13,13 @@ async function assignPullRequestAuthor({ github, core, context }) {
   const owner = context.repo.owner;
   const repo = context.repo.repo;
   const issue_number = pr.number;
-  const current = await github.rest.issues.get({ owner, repo, issue_number });
+  let current;
+  try {
+    current = await github.rest.issues.get({ owner, repo, issue_number });
+  } catch (error) {
+    core.warning(`PR作成者の担当者確認に失敗しました: ${error.message}`);
+    return { changed: false, assignee: author, failed: true };
+  }
   if ((current.data.assignees || []).some((user) => user.login === author)) {
     return { changed: false, assignee: author };
   }

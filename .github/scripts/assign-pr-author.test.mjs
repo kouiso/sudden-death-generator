@@ -63,6 +63,29 @@ describe('PR作成者の担当者設定', () => {
     expect(calls).toEqual([]);
   });
 
+  test('担当者の事前確認に失敗しても例外で止めない', async () => {
+    const warnings = [];
+    const github = {
+      rest: {
+        issues: {
+          get: async () => {
+            throw new Error('rate limited');
+          },
+          addAssignees: async () => {
+            throw new Error('呼ばれないこと');
+          },
+        },
+      },
+    };
+    const result = await assignPullRequestAuthor({
+      github,
+      core: { warning: (message) => warnings.push(message) },
+      context: contextFor({ user: { login: 'kouiso', type: 'User' } }),
+    });
+    expect(result).toEqual({ changed: false, assignee: 'kouiso', failed: true });
+    expect(warnings).toEqual(['PR作成者の担当者確認に失敗しました: rate limited']);
+  });
+
   test('担当者設定に失敗しても例外で止めない', async () => {
     const warnings = [];
     const github = {
