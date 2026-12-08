@@ -1,0 +1,36 @@
+name: Assign PR Author
+
+# PR を作った人を担当者にする（#61）。pull_request_target でも PR 側のコードは取り出さず、
+# 既定ブランチのこの小さなスクリプトだけを実行する。bot の PR は対象外。
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: assign-pr-author-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  assign:
+    name: Assign author
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout default branch script (no PR code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/assign-pr-author.cjs
+          sparse-checkout-cone-mode: false
+      - name: Assign pull request author
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const assigner = require('./.github/scripts/assign-pr-author.cjs');
+            await assigner.assignPullRequestAuthor({ github, core, context });
