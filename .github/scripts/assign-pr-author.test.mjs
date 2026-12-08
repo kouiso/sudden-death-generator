@@ -1,4 +1,5 @@
 // assign-pr-author.cjs の単体試験（#61）。GitHub へは書かず、分岐だけを確かめる。
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
 
@@ -105,5 +106,13 @@ describe('PR作成者の担当者設定', () => {
     });
     expect(result).toEqual({ changed: false, assignee: 'kouiso', failed: true });
     expect(warnings).toEqual(['PR作成者の担当者設定に失敗しました: forbidden']);
+  });
+});
+
+describe('担当者設定 workflow の権限', () => {
+  test('issue 担当者の REST API に要る issues: write だけを持つ', () => {
+    const workflow = readFileSync(new URL('../workflows/assign-pr-author.yml', import.meta.url), 'utf8');
+    expect(workflow).toContain('issues: write');
+    expect(workflow).not.toContain('pull-requests: write');
   });
 });
