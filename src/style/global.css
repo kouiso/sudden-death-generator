@@ -270,6 +270,10 @@ button {
 .preview-scroll {
   overflow-x: auto;
   overflow-y: hidden;
+  /* 罫線グリフの実寸と行ボックスをちょうど同じ高さにしているため、アンチエイリアスと
+   * サブピクセル丸めでインクが上下へ 1px 未満はみ出す。overflow-y: hidden の境界で
+   * 先端が欠けないよう、スクロール領域の内側へ描画用の余白を取る。 */
+  padding-block: 1px;
 }
 
 .preview-pre {
