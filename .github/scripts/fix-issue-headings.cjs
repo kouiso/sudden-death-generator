@@ -1,7 +1,8 @@
 // issue フォームの本文は見出しが1段深くなるため、作成直後に ###→##・####→### へ戻す（#61）。
 // fenced code の中は表示される写しではなく入力例なので、見出しとして書き換えない。
 function parseFenceLine(line) {
-  const match = line.match(/^([ ]{0,3})(`{3,}|~{3,})(.*)$/);
+  const logical = line.endsWith('\r') ? line.slice(0, -1) : line;
+  const match = logical.match(/^([ ]{0,3})(`{3,}|~{3,})(.*)$/);
   if (!match) return null;
   return { marker: match[2], rest: match[3] };
 }
