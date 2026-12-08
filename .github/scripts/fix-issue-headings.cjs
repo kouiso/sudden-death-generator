@@ -1,27 +1,44 @@
 // issue フォームの本文は見出しが1段深くなるため、作成直後に ###→##・####→### へ戻す（#61）。
 // fenced code の中は表示される写しではなく入力例なので、見出しとして書き換えない。
-function fixIssueHeadings(body) {
-  if (!body) return body || '';
+function parseFenceLine(line) {
+  const match = line.match(/^([ ]{0,3})(`{3,}|~{3,})(.*)$/);
+  if (!match) return null;
+  return { marker: match[2], rest: match[3] };
+}
+
+function fixHeadingLine(line) {
+  return line.replace(/^([ ]{0,3})(#{3,4})([ \t]+)/, (_match, indent, hashes, space) => `${indent}${hashes.slice(1)}${space}`);
+}
+
+function fixIssueHeadingLines(lines, editable) {
   let fence = null;
-  return body
-    .split('\n')
-    .map((line) => {
-      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+  return lines
+    .map((line, index) => {
+      const fenceLine = parseFenceLine(line);
       if (fence) {
         // 閉じフェンスに説明文字は付かない。付いた行はコード例の中身。
-        const closesFence = fenceMatch && fenceMatch[1][0] === fence.marker && fenceMatch[1].length >= fence.length && !line.slice(fenceMatch[1].length).trim();
+        const closesFence = fenceLine && fenceLine.marker[0] === fence.marker && fenceLine.marker.length >= fence.length && !fenceLine.rest.trim();
         if (closesFence) {
           fence = null;
         }
         return line;
       }
-      if (fenceMatch) {
-        fence = { marker: fenceMatch[1][0], length: fenceMatch[1].length };
+      if (fenceLine) {
+        // バッククォートの開きフェンスの info string に ` は入らない。
+        if (fenceLine.marker[0] !== '`' || !fenceLine.rest.includes('`')) {
+          fence = { marker: fenceLine.marker[0], length: fenceLine.marker.length };
+        }
         return line;
       }
-      return line.replace(/^([ ]{0,3})(#{3,4})([ \t]+)/, (_match, indent, hashes, space) => `${indent}${hashes.slice(1)}${space}`);
+      return editable[index] ? fixHeadingLine(line) : line;
     })
     .join('\n');
+}
+
+function fixIssueHeadings(body) {
+  if (!body) return body || '';
+  const lines = body.split('\n');
+  return fixIssueHeadingLines(lines, lines.map(() => true));
 }
 
 async function run({ github, core, context }) {

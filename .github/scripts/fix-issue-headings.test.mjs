@@ -35,6 +35,11 @@ describe('issue 見出しの自動修正', () => {
     expect(fixIssueHeadings('\t### コード例\n### 背景\n')).toBe('\t### コード例\n## 背景\n');
   });
 
+  test('字下げした閉じフェンスでコード例を終える', () => {
+    const body = '### 背景\n```md\n### 例\n  ```\n### 完了条件\n';
+    expect(fixIssueHeadings(body)).toBe('## 背景\n```md\n### 例\n  ```\n## 完了条件\n');
+  });
+
   test('変更がある時だけ issue 本文を更新する', async () => {
     const calls = [];
     const github = {
