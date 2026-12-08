@@ -26,6 +26,11 @@ describe('issue 見出しの自動修正', () => {
     expect(fixIssueHeadings(body)).toBe('## 背景\n```md\n### 例\n#### 例の細部\n```\n## 完了条件\n');
   });
 
+  test('フェンスの中の言語名付きフェンス例は閉じ印にしない', () => {
+    const body = '### 背景\n````md\n```js\n### 例\n```\n### 例の外\n````\n### 完了条件\n';
+    expect(fixIssueHeadings(body)).toBe('## 背景\n````md\n```js\n### 例\n```\n### 例の外\n````\n## 完了条件\n');
+  });
+
   test('変更がある時だけ issue 本文を更新する', async () => {
     const calls = [];
     const github = {

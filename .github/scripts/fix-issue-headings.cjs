@@ -8,7 +8,9 @@ function fixIssueHeadings(body) {
     .map((line) => {
       const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
       if (fence) {
-        if (fenceMatch && fenceMatch[1][0] === fence.marker && fenceMatch[1].length >= fence.length) {
+        // 閉じフェンスに説明文字は付かない。付いた行はコード例の中身。
+        const closesFence = fenceMatch && fenceMatch[1][0] === fence.marker && fenceMatch[1].length >= fence.length && !line.slice(fenceMatch[1].length).trim();
+        if (closesFence) {
           fence = null;
         }
         return line;
