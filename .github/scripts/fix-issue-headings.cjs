@@ -41,6 +41,49 @@ function fixIssueHeadings(body) {
   return fixIssueHeadingLines(lines, lines.map(() => true));
 }
 
+// opened の本文と今の本文を行ごとに突き合わせ、作成時から変わっていない行だけを直す。
+// 利用者が足した行や書き換えた行は、フォームが出した見出しと区別できないので触らない。
+function mergeFixedHeadings(baseBody, currentBody) {
+  const base = baseBody || '';
+  const current = currentBody || '';
+  if (base === current) return fixIssueHeadings(current);
+  const baseLines = base.split('\n');
+  const currentLines = current.split('\n');
+  if (baseLines.length * currentLines.length > 250000) return current;
+  const widths = currentLines.length + 1;
+  const dp = Array.from({ length: baseLines.length + 1 }, () => new Uint32Array(widths));
+  for (let i = baseLines.length - 1; i >= 0; i -= 1) {
+    for (let j = currentLines.length - 1; j >= 0; j -= 1) {
+      dp[i][j] = baseLines[i] === currentLines[j]
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  const editable = [];
+  let i = 0;
+  let j = 0;
+  while (i < baseLines.length && j < currentLines.length) {
+    if (baseLines[i] === currentLines[j]) {
+      out.push(currentLines[j]);
+      editable.push(true);
+      i += 1;
+      j += 1;
+    } else if (dp[i][j + 1] >= dp[i + 1][j]) {
+      out.push(currentLines[j]);
+      editable.push(false);
+      j += 1;
+    } else {
+      i += 1;
+    }
+  }
+  for (; j < currentLines.length; j += 1) {
+    out.push(currentLines[j]);
+    editable.push(false);
+  }
+  return fixIssueHeadingLines(out, editable);
+}
+
 async function run({ github, core, context }) {
   const issue = context.payload.issue;
   if (!issue) {
@@ -55,7 +98,7 @@ async function run({ github, core, context }) {
     issue_number: issue.number,
   });
   const before = current.data.body || '';
-  const after = fixIssueHeadings(before);
+  const after = mergeFixedHeadings(issue.body || '', before);
   if (after === before) {
     core.info('見出しの段に変更はありません');
     return { changed: false };
@@ -70,4 +113,4 @@ async function run({ github, core, context }) {
   return { changed: true };
 }
 
-module.exports = { fixIssueHeadings, run };
+module.exports = { fixIssueHeadings, mergeFixedHeadings, run };
