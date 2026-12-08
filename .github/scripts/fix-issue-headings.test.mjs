@@ -31,6 +31,10 @@ describe('issue 見出しの自動修正', () => {
     expect(fixIssueHeadings(body)).toBe('## 背景\n````md\n```js\n### 例\n```\n### 例の外\n````\n## 完了条件\n');
   });
 
+  test('タブで字下げしたコード例は見出しにしない', () => {
+    expect(fixIssueHeadings('\t### コード例\n### 背景\n')).toBe('\t### コード例\n## 背景\n');
+  });
+
   test('変更がある時だけ issue 本文を更新する', async () => {
     const calls = [];
     const github = {

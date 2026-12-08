@@ -19,7 +19,7 @@ function fixIssueHeadings(body) {
         fence = { marker: fenceMatch[1][0], length: fenceMatch[1].length };
         return line;
       }
-      return line.replace(/^([ \t]{0,3})(#{3,4})([ \t]+)/, (_match, indent, hashes, space) => `${indent}${hashes.slice(1)}${space}`);
+      return line.replace(/^([ ]{0,3})(#{3,4})([ \t]+)/, (_match, indent, hashes, space) => `${indent}${hashes.slice(1)}${space}`);
     })
     .join('\n');
 }
