@@ -28,7 +28,14 @@ async function run({ github, core, context }) {
     core.info('issues イベントではないため何もしません');
     return { changed: false };
   }
-  const before = issue.body || '';
+  // opened の payload は作成時の写しなので、書き込む直前に今の本文を取り直す。
+  // 利用者の追記を作成時の本文で上書きしないため。
+  const current = await github.rest.issues.get({
+    owner: context.repo.owner,
+    repo: context.repo.repo,
+    issue_number: issue.number,
+  });
+  const before = current.data.body || '';
   const after = fixIssueHeadings(before);
   if (after === before) {
     core.info('見出しの段に変更はありません');

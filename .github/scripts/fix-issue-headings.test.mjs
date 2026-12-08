@@ -28,7 +28,14 @@ describe('issue 見出しの自動修正', () => {
 
   test('変更がある時だけ issue 本文を更新する', async () => {
     const calls = [];
-    const github = { rest: { issues: { update: (input) => calls.push(input) } } };
+    const github = {
+      rest: {
+        issues: {
+          get: async () => ({ data: { body: '### 背景\n書いた\n\n追記した再現手順\n' } }),
+          update: (input) => calls.push(input),
+        },
+      },
+    };
     const core = { info: () => {} };
     const context = {
       repo: { owner: 'kouiso', repo: 'sudden-death-generator' },
@@ -36,10 +43,10 @@ describe('issue 見出しの自動修正', () => {
     };
     await expect(run({ github, core, context })).resolves.toEqual({ changed: true });
     expect(calls).toEqual([
-      { owner: 'kouiso', repo: 'sudden-death-generator', issue_number: 61, body: '## 背景\n書いた\n' },
+      { owner: 'kouiso', repo: 'sudden-death-generator', issue_number: 61, body: '## 背景\n書いた\n\n追記した再現手順\n' },
     ]);
     calls.length = 0;
-    context.payload.issue.body = '## 背景\n書いた\n';
+    github.rest.issues.get = async () => ({ data: { body: '## 背景\n書いた\n' } });
     await expect(run({ github, core, context })).resolves.toEqual({ changed: false });
     expect(calls).toEqual([]);
   });
