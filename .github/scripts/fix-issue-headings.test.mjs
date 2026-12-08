@@ -1,0 +1,46 @@
+// fix-issue-headings.cjs の単体試験（#61）。GitHub へは書かず、変換と呼び出し分岐だけを確かめる。
+import { createRequire } from 'node:module';
+import { describe, expect, test } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const { fixIssueHeadings, run } = require('./fix-issue-headings.cjs');
+
+describe('issue 見出しの自動修正', () => {
+  test('### は ##、#### は ### へ戻す', () => {
+    const body = '### 背景\n書いた\n\n#### 細かい条件\n- ある\n\n## もともと2段\nそのまま\n';
+    expect(fixIssueHeadings(body)).toBe('## 背景\n書いた\n\n### 細かい条件\n- ある\n\n## もともと2段\nそのまま\n');
+  });
+
+  test('3桁までの字下げの見出しも戻す', () => {
+    expect(fixIssueHeadings('  ### 背景\n書いた\n')).toBe('  ## 背景\n書いた\n');
+  });
+
+  test('変わらない本文はそのまま返す', () => {
+    const body = '## 背景\n書いた\n';
+    expect(fixIssueHeadings(body)).toBe(body);
+    expect(fixIssueHeadings('')).toBe('');
+  });
+
+  test('fenced code の中の見出し例は書き換えない', () => {
+    const body = '### 背景\n```md\n### 例\n#### 例の細部\n```\n### 完了条件\n';
+    expect(fixIssueHeadings(body)).toBe('## 背景\n```md\n### 例\n#### 例の細部\n```\n## 完了条件\n');
+  });
+
+  test('変更がある時だけ issue 本文を更新する', async () => {
+    const calls = [];
+    const github = { rest: { issues: { update: (input) => calls.push(input) } } };
+    const core = { info: () => {} };
+    const context = {
+      repo: { owner: 'kouiso', repo: 'sudden-death-generator' },
+      payload: { issue: { number: 61, body: '### 背景\n書いた\n' } },
+    };
+    await expect(run({ github, core, context })).resolves.toEqual({ changed: true });
+    expect(calls).toEqual([
+      { owner: 'kouiso', repo: 'sudden-death-generator', issue_number: 61, body: '## 背景\n書いた\n' },
+    ]);
+    calls.length = 0;
+    context.payload.issue.body = '## 背景\n書いた\n';
+    await expect(run({ github, core, context })).resolves.toEqual({ changed: false });
+    expect(calls).toEqual([]);
+  });
+});
