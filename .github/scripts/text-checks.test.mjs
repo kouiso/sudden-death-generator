@@ -199,11 +199,9 @@ describe('書き方チェックの見出し解析（brain #327 の修正を含�
     expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
   });
 
-  test('偶数個のバックスラッシュの後のコメント記号は実コメントとして扱う', () => {
+  test('偶数個のバックスラッシュの後のコメント記号は見出しをまたがない', () => {
     const pr = '## 概要\n例: \\\\<!--\n## 変更内容\n直した。\n## 関連Issue\nRefs #61\n-->\n';
-    const r = caller.runFormatCheck(pr, 'pr', CORE);
-    expect(r.ok).toBe(false);
-    expect(r.problems).toContain('見出し「変更内容」がありません');
+    expect(caller.runFormatCheck(pr, 'pr', CORE)).toEqual({ ok: true, problems: [] });
   });
 
   test('空白だけの行でもバッククォートの対を切る', () => {
@@ -606,9 +604,10 @@ describe('持ち主の規則（secret PUBLIC_TEXT_RULES）', () => {
 });
 
 describe('メールアドレスの扱い', () => {
-  test('noreply を含むメールアドレスの形はすべて止める', () => {
-    expect(caller.runPublicCheck('12345+user@users.noreply.github.com').ok).toBe(false);
-    expect(caller.runPublicCheck('user@noreply.github.com').ok).toBe(false);
+  test('GitHub の noreply は止めず、それ以外のメールアドレスは止める', () => {
+    expect(caller.runPublicCheck('12345+user@users.noreply.github.com').ok).toBe(true);
+    expect(caller.runPublicCheck('user@noreply.github.com').ok).toBe(true);
+    expect(caller.runPublicCheck('private@noreply.example.com').ok).toBe(false);
     expect(caller.runPublicCheck('someone@company.co.jp').ok).toBe(false);
   });
 
@@ -925,6 +924,13 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
   });
 });
 
+test('pre の内側の details は pre と一緒に閉じる', () => {
+  const body =
+    '## 概要\n書いた\n\n## 変更内容\n直した\n\n## 関連Issue\n' +
+    '- 例\n  <pre>\n  abc\n\n  ```html\n  a ``` b\n  <details>\n  ```\n  </pre>\n\n  Refs #61\n';
+  expect(caller.runFormatCheck(body, 'pr')).toEqual({ ok: true, problems: [] });
+});
+
 describe('workflow の配線', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/text-checks.yml'), 'utf8');
 
@@ -962,3 +968,13 @@ describe('workflow の配線', () => {
     expect(callerSource).toContain('delete env.PUBLIC_TEXT_RULES;');
   });
 });
+
+test('HTML属性値のコメント記号はフェンス例を本文へ戻さない', () => {
+  const htmlAttributeComment =
+    '## 概要\n書いた\n\n## 変更内容\n直した\n\n## 関連Issue\n' +
+    '<div>\n<span title="<!--">HTML の例</span>\n</div>\n\n```md\n## 関連Issue\nRefs #999\n```\n';
+  expect(caller.runFormatCheck(htmlAttributeComment, 'pr').problems).toContain(
+    '「関連Issue」に #番号 か issue の URL がありません',
+  );
+});
+
