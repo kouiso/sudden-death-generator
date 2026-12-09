@@ -1,0 +1,37 @@
+name: Label PR
+
+# PR のブランチ名と変更ファイルからラベルを足す（#61）。pull_request_target でも PR 側のコードは取り出さず、
+# 既定ブランチのこの小さなスクリプトだけを実行する。既にあるラベルは消さない。
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: label-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Add labels
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout default branch script (no PR code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/label-pr.cjs
+          sparse-checkout-cone-mode: false
+      - name: Add labels
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const labeler = require('./.github/scripts/label-pr.cjs');
+            await labeler.labelPullRequest({ github, core, context });
