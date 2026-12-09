@@ -1,0 +1,47 @@
+name: "作業の依頼（5欄）"
+description: "背景・現在地・次・判断待ち・完了条件をそろえて依頼する時に使います"
+labels: []
+type: "Task"
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: "背景"
+      description: "なぜ必要か、誰が困っているかを書いてください"
+      placeholder: "例：公開リポジトリなので、issue に秘密を書くと外から見える"
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: "今どこまで"
+      description: "すでに分かっていること、済んでいることを書いてください"
+      placeholder: "例：公開内容チェックは未導入。書き方チェックだけ入っている"
+    validations:
+      required: true
+  - type: textarea
+    id: next
+    attributes:
+      label: "次にやること"
+      description: "やってほしい作業を書いてください"
+      placeholder: "例：issue と PR の本文を検査する workflow を追加する"
+    validations:
+      required: true
+  - type: textarea
+    id: waiting
+    attributes:
+      label: "誰の判断待ち"
+      description: "判断が要る人と、決めてほしいことを書いてください。なければ「なし」"
+      placeholder: "例：磯貝さん: マージの可否"
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: "完了条件"
+      description: "終わったと言える条件を、見て分かる事実で書いてください"
+      placeholder: |
+        - [ ] 検査が不足する本文で赤になる
+        - [ ] 直すと緑になることをテストで確かめた
+    validations:
+      required: true
