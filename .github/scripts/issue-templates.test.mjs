@@ -11,6 +11,7 @@ describe('issue・PRテンプレート', () => {
       expect(request.includes(`label: ${label}`) || request.includes(`label: "${label}"`)).toBe(true);
     }
     expect(request.match(/required: true/g)).toHaveLength(5);
+    expect(/^type:/m.test(request)).toBe(false);
   });
 
   test('組織の既定フォームを消さないよう、既存の4種とconfigも置く', () => {

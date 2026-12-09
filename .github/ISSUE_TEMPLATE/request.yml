@@ -1,7 +1,6 @@
 name: "作業の依頼（5欄）"
 description: "背景・現在地・次・判断待ち・完了条件をそろえて依頼する時に使います"
 labels: []
-type: "Task"
 body:
   - type: textarea
     id: background
