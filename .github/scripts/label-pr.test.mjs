@@ -98,5 +98,12 @@ describe('PRラベル workflow の権限', () => {
     expect(workflow).toContain('issues: write');
     expect(workflow).toContain('pull-requests: read');
     expect(workflow).not.toContain('pull-requests: write');
+    expect(workflow).toMatch(/actions\/checkout@[0-9a-f]{40} # v/);
+    expect(workflow).toContain('ref: ${{ github.event.repository.default_branch }}');
+    expect(workflow).toContain('persist-credentials: false');
+    expect(workflow).toContain('sparse-checkout: |');
+    expect(workflow).toContain('.github/scripts/label-pr.cjs');
+    expect(workflow).not.toContain('github.event.pull_request.head.sha');
+    expect(workflow).not.toContain('github.event.pull_request.head.ref');
   });
 });
