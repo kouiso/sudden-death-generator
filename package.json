@@ -31,6 +31,8 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "node-html-parser": "9.0.22"
+    "vite-prerender-plugin": {
+      "node-html-parser": "^9.0.22"
+    }
   }
 }
