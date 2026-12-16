@@ -7,14 +7,15 @@ name: Text Checks
 # 公開内容チェックは、config の skipPublicActors に書いた既知のボット以外の投稿で必ず動く（定型文の誤検知で赤になるため）。
 # 書き方チェックを飛ばすのは、ボット・下書き・対象外ラベル・[SBI] の件名の issue（caller の shouldSkipFormat）。
 # 処理の本体は caller の runTextChecks。yml には書かず、テストで動かせるようにしてある。
-# pull_request_target でも PR 側のコードは取り出さない（checkout は既定ブランチのまま）。
-# pull_request_review 系は GitHub の仕様で PR の merge commit 上の workflow が動く。fork では secret と書き込み権限が効かないので、
-# その場合は組み込み規則での検査までで、通知を書けないことは警告に出す（規則名と行番号だけ）。PR のコードはどのイベントでも取り出さない。
+# public repository では pull_request_target が既定で止まるため pull_request で起動する。
+# PR 側のコードはどのイベントでも取り出さない（checkout は既定ブランチのまま）。
+# fork では secret と書き込み権限が効かないので、組み込み規則での検査までで、
+# 通知を書けないことは警告に出す（規則名と行番号だけ）。
 on:
   issues:
     types: [opened, edited, reopened, labeled, unlabeled]
-  pull_request_target:
-    types: [opened, edited, reopened, ready_for_review, converted_to_draft]
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft]
   issue_comment:
     types: [created, edited, deleted]
   pull_request_review:
@@ -25,6 +26,8 @@ on:
 permissions:
   contents: read
   issues: write
+  # PR への通知コメントは pull request 側の権限も必要（issues: write だけでは 403）。
+  pull-requests: write
 
 # 検査した物（本文・コメント・レビュー）ごとに分ける。番号だけだと、同じ issue に続けて来たコメントの検査が取り消される。
 # 件名の編集も本文の編集も全体を検査するので同じ 'body' の鍵にする。分けると、古い本文で検査した回が後から通知と赤緑を上書きする。
@@ -72,4 +75,10 @@ jobs:
         with:
           script: |
             const checks = require('./.github/scripts/text-checks-caller.cjs');
-            await checks.runTextChecks({ github, core, context, env: process.env });
+            // このPRを検査する時点の既定ブランチの caller は pull_request を知らない。
+            // マージ後の caller は supportsPullRequestTrigger を持つので、古い caller の間だけ
+            // 同じ意味の旧イベント名へ写して実行する。PR 側のコードは実行しない。
+            const eventContext = context.eventName === 'pull_request' && !checks.supportsPullRequestTrigger
+              ? Object.assign(Object.create(Object.getPrototypeOf(context)), context, { eventName: 'pull_request_target' })
+              : context;
+            await checks.runTextChecks({ github, core, context: eventContext, env: process.env });

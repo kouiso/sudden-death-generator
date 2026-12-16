@@ -59,6 +59,7 @@ function describeEvent(eventName, p) {
         labels: (p.issue.labels || []).map((l) => l.name),
         title: p.issue.title || '',
       };
+    case 'pull_request':
     case 'pull_request_target':
       return {
         ...base,
@@ -103,6 +104,13 @@ function describeEvent(eventName, p) {
     default:
       throw new Error(`未対応のイベントです: ${eventName}`);
   }
+}
+
+// fork の PR 系イベントでは token が読み取り専用で secret も届かない。
+// 通知を書けないことを本文の問題と混ぜないよう、この判定でコメントの読み書きを止める。
+function isForkPullRequestEvent(eventName, p) {
+  return ['pull_request', 'pull_request_target', 'pull_request_review', 'pull_request_review_comment'].includes(eventName) &&
+    Boolean(p.pull_request?.head?.repo?.fork);
 }
 
 // 自分（Actions）の目印つき通知だけは検査しない。通知が別の通知を呼ぶのを防ぐため。
@@ -315,7 +323,8 @@ async function runTextChecks({ github, core, context, env = process.env, config 
     return;
   }
 
-  const existing = await github.paginate(github.rest.issues.listComments, {
+  const suppressCommentWrites = isForkPullRequestEvent(context.eventName, p);
+  const existing = suppressCommentWrites ? [] : await github.paginate(github.rest.issues.listComments, {
     owner, repo, issue_number: target.number, per_page: 100,
   });
 
@@ -335,11 +344,18 @@ async function runTextChecks({ github, core, context, env = process.env, config 
     return;
   }
 
-  const upsert = (key, text, ok) =>
-    upsertComment({
+  const upsert = async (key, text, ok) => {
+    if (suppressCommentWrites) {
+      // fork では通知を書こうとしても必ず権限不足になる。規則名と行番号だけ警告へ出し、
+      // 権限不足そのものを本文の問題と誤解させない。
+      if (!ok) core.warning(`fork PR: 通知コメントは書けません。${text.split('\n').slice(1).join(' ')}`);
+      return 'fork-skipped';
+    }
+    return upsertComment({
       github, owner, repo, number: target.number, existing,
       marker: `${config.marker}:${key}`, text, ok,
     });
+  };
 
   const failures = [];
   const notify = async ({ key, text, ok }) => {
@@ -390,6 +406,7 @@ module.exports = {
   shouldSkipFormat,
   hasBodyChange,
   describeEvent,
+  isForkPullRequestEvent,
   isOwnNotification,
   loadOwnerRules,
   runOwnerRules,
@@ -406,4 +423,5 @@ module.exports = {
   runFormatCheck,
   groupHits,
   formatReport,
+  supportsPullRequestTrigger: true,
 };

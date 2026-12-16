@@ -33,12 +33,21 @@ describe('PRラベル選択', () => {
 });
 
 describe('PRラベル付け', () => {
-  function harness({ labels = [], failLabel = null } = {}) {
+  function harness({ labels = [], failLabel = null, action = 'opened', fork = false, timeline = [], failTimeline = false } = {}) {
     const added = [];
     const created = [];
     const warnings = [];
-    const github = {
-      paginate: async () => [{ filename: 'package.json' }],
+    const paginateCalls = [];
+    let github;
+    github = {
+      paginate: async (fn, input) => {
+        paginateCalls.push(input);
+        if (fn === github.rest.issues.listEventsForTimeline) {
+          if (failTimeline) throw new Error('timeline forbidden');
+          return timeline;
+        }
+        return [{ filename: 'package.json' }];
+      },
       rest: {
         pulls: { listFiles: () => {} },
         issues: {
@@ -56,15 +65,16 @@ describe('PRラベル付け', () => {
             added.push(...input);
             return { data: {} };
           },
+          listEventsForTimeline: () => {},
         },
       },
     };
     const context = {
       repo: { owner: 'kouiso', repo: 'sudden-death-generator' },
-      payload: { pull_request: { number: 12, head: { ref: 'feat/x' } } },
+      payload: { action, pull_request: { number: 12, head: { ref: 'feat/x', repo: { fork } } } },
     };
     const core = { warning: (message) => warnings.push(message) };
-    return { added, created, warnings, github, context, core };
+    return { added, created, warnings, paginateCalls, github, context, core };
   }
 
   test('ブランチと依存ファイルのラベルを足し、既存ラベルは消さない', async () => {
@@ -82,6 +92,52 @@ describe('PRラベル付け', () => {
     expect(h.added).toEqual([]);
   });
 
+
+  test('fork pull requests stop before file and label writes', async () => {
+    const h = harness({ fork: true });
+    const result = await labelPullRequest(h);
+    expect(result).toEqual({ skipped: 'forkのPRです' });
+    expect(h.paginateCalls).toEqual([]);
+    expect(h.added).toEqual([]);
+  });
+
+  test('synchronize does not re-add a label removed after the latest reopen', async () => {
+    const h = harness({
+      action: 'synchronize',
+      timeline: [
+        { event: 'labeled', label: { name: 'feature' } },
+        { event: 'reopened' },
+        { event: 'unlabeled', label: { name: 'feature' } },
+      ],
+    });
+    const result = await labelPullRequest(h);
+    expect(result.added).toEqual(['dependencies']);
+    expect(h.added).toEqual(['dependencies']);
+  });
+
+  test('synchronize re-adds a label whose removal predates the latest reopen', async () => {
+    const h = harness({
+      action: 'synchronize',
+      timeline: [
+        { event: 'unlabeled', label: { name: 'feature' } },
+        { event: 'closed' },
+        { event: 'reopened' },
+      ],
+    });
+    const result = await labelPullRequest(h);
+    expect(result.added).toEqual(['feature', 'dependencies']);
+    expect(h.added).toEqual(['feature', 'dependencies']);
+  });
+
+  test('synchronize does not add labels when the label timeline cannot be read', async () => {
+    const h = harness({ action: 'synchronize', failTimeline: true });
+    const result = await labelPullRequest(h);
+    expect(result.added).toEqual([]);
+    expect(result.failed).toEqual(['feature', 'dependencies']);
+    expect(h.added).toEqual([]);
+    expect(h.warnings).toEqual(['ラベル履歴の確認に失敗しました: timeline forbidden']);
+  });
+
   test('1つのラベルが失敗しても後ろのラベルを続ける', async () => {
     const h = harness({ failLabel: 'feature' });
     const result = await labelPullRequest(h);
@@ -95,9 +151,10 @@ describe('PRラベル付け', () => {
 describe('PRラベル workflow の権限', () => {
   test('ラベル付けに要る最小権限だけを持つ', async () => {
     const workflow = readFileSync(new URL('../workflows/label-pr.yml', import.meta.url), 'utf8');
-    expect(workflow).toContain('issues: write');
-    expect(workflow).toContain('pull-requests: read');
-    expect(workflow).not.toContain('pull-requests: write');
+    expect(workflow).not.toMatch(/^\s+issues: write$/m);
+    expect(workflow).toContain('pull-requests: write');
+    expect(workflow).toContain('  pull_request:');
+    expect(workflow).not.toMatch(/^\s+pull_request_target:/m);
     expect(workflow).toMatch(/actions\/checkout@[0-9a-f]{40} # v/);
     expect(workflow).toContain('ref: ${{ github.event.repository.default_branch }}');
     expect(workflow).toContain('persist-credentials: false');
