@@ -24,9 +24,9 @@
 
 ## 実行イベントと権限
 
-- `issues` / `pull_request_target`: 本文の作成・編集・再オープン。ラベル変更とドラフト変更でも古い結果を見直す。
+- `issues` / `pull_request`: 本文の作成・編集・再オープン・push。ラベル変更とドラフト変更でも古い結果を見直す。public repository では `pull_request_target` が既定で止まるため `pull_request` を使う。
 - `issue_comment`: 会話コメントの作成・編集・削除。GitHub の仕様で既定ブランチの workflow が動く。削除時は残っている自分の通知だけを消す。
-- `pull_request_review` / `pull_request_review_comment`: レビュー本文とレビューコメント。レビューコメントの削除時は残っている自分の通知だけを消す。GitHub の仕様で PR の merge commit 上の workflow が動くため、fork では secret と書き込み権限が効かない。それでも組み込み規則では検査し、通知を書けない時は例外で止めず、規則名と行番号だけを workflow の警告に出して、検査は赤にする。どのイベントでも PR 側コードは checkout しない。
+- `pull_request_review` / `pull_request_review_comment`: レビュー本文とレビューコメント。レビューコメントの削除時は残っている自分の通知だけを消す。fork では GitHub の仕様で secret と書き込み権限が効かない。組み込み規則では検査し、通知は書かず、本文の問題がある時だけ規則名と行番号を workflow の警告に出して検査を赤にする。通知を書けないことだけでは赤にしない。どのイベントでも PR 側コードは checkout しない。
 
 ## 本体の写しの更新
 

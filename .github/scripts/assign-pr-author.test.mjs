@@ -6,26 +6,29 @@ import { describe, expect, test } from 'vitest';
 const require = createRequire(import.meta.url);
 const { assignPullRequestAuthor } = require('./assign-pr-author.cjs');
 
-function contextFor(pr) {
+function contextFor(pr, action = 'opened') {
   return {
     repo: { owner: 'kouiso', repo: 'sudden-death-generator' },
-    payload: { pull_request: { number: 12, ...pr } },
+    payload: { action, pull_request: { number: 12, ...pr } },
   };
 }
 
-function githubFor(assignees = []) {
+function githubFor(assignees = [], { timeline = [], failTimeline = false } = {}) {
   const calls = [];
-  return {
-    calls,
-    github: {
-      rest: {
-        issues: {
-          get: async () => ({ data: { assignees: assignees.map((login) => ({ login })) } }),
-          addAssignees: (input) => calls.push(input),
-        },
+  const github = {
+    paginate: async () => {
+      if (failTimeline) throw new Error('timeline forbidden');
+      return timeline;
+    },
+    rest: {
+      issues: {
+        get: async () => ({ data: { assignees: assignees.map((login) => ({ login })) } }),
+        addAssignees: (input) => calls.push(input),
+        listEventsForTimeline: () => {},
       },
     },
   };
+  return { calls, github };
 }
 
 describe('PR作成者の担当者設定', () => {
@@ -87,6 +90,64 @@ describe('PR作成者の担当者設定', () => {
     expect(warnings).toEqual(['PR作成者の担当者確認に失敗しました: rate limited']);
   });
 
+
+  test('fork pull requests stop before the assignee APIs', async () => {
+    const { calls, github } = githubFor();
+    const result = await assignPullRequestAuthor({
+      github,
+      core: { warning: () => {} },
+      context: contextFor({ user: { login: 'kouiso', type: 'User' }, head: { repo: { fork: true } } }),
+    });
+    expect(result).toEqual({ skipped: 'forkのPRです' });
+    expect(calls).toEqual([]);
+  });
+
+  test('synchronize does not reassign after a manual unassignment', async () => {
+    const { calls, github } = githubFor([], {
+      timeline: [
+        { event: 'assigned', assignee: { login: 'kouiso' } },
+        { event: 'unassigned', assignee: { login: 'kouiso' } },
+      ],
+    });
+    const result = await assignPullRequestAuthor({
+      github,
+      core: { warning: () => {} },
+      context: contextFor({ user: { login: 'kouiso', type: 'User' }, head: { repo: { fork: false } } }, 'synchronize'),
+    });
+    expect(result).toEqual({ skipped: '作成者は手で担当から外されています' });
+    expect(calls).toEqual([]);
+  });
+
+  test('synchronize reassigns when the unassignment predates the latest reopen', async () => {
+    const { calls, github } = githubFor([], {
+      timeline: [
+        { event: 'unassigned', assignee: { login: 'kouiso' } },
+        { event: 'closed' },
+        { event: 'reopened' },
+      ],
+    });
+    const result = await assignPullRequestAuthor({
+      github,
+      core: { warning: () => {} },
+      context: contextFor({ user: { login: 'kouiso', type: 'User' }, head: { repo: { fork: false } } }, 'synchronize'),
+    });
+    expect(result).toEqual({ changed: true, assignee: 'kouiso' });
+    expect(calls).toHaveLength(1);
+  });
+
+  test('synchronize does not reassign when the assignment timeline cannot be read', async () => {
+    const warnings = [];
+    const { calls, github } = githubFor([], { failTimeline: true });
+    const result = await assignPullRequestAuthor({
+      github,
+      core: { warning: (message) => warnings.push(message) },
+      context: contextFor({ user: { login: 'kouiso', type: 'User' }, head: { repo: { fork: false } } }, 'synchronize'),
+    });
+    expect(result).toEqual({ skipped: '担当者履歴を確認できません', failed: true });
+    expect(calls).toEqual([]);
+    expect(warnings).toEqual(['担当者履歴の確認に失敗しました: timeline forbidden']);
+  });
+
   test('担当者設定に失敗しても例外で止めない', async () => {
     const warnings = [];
     const github = {
@@ -110,9 +171,12 @@ describe('PR作成者の担当者設定', () => {
 });
 
 describe('担当者設定 workflow の権限', () => {
-  test('issue 担当者の REST API に要る issues: write だけを持つ', () => {
+  test('pull_request で起動し、PR 担当者に要る最小権限を持つ', () => {
     const workflow = readFileSync(new URL('../workflows/assign-pr-author.yml', import.meta.url), 'utf8');
-    expect(workflow).toContain('issues: write');
-    expect(workflow).not.toContain('pull-requests: write');
+    expect(workflow).toContain('  pull_request:');
+    expect(workflow).not.toMatch(/^\s+pull_request_target:/m);
+    expect(workflow).toContain('types: [opened, reopened, synchronize]');
+    expect(workflow).toContain('pull-requests: write');
+    expect(workflow).not.toMatch(/^\s+issues: write$/m);
   });
 });

@@ -1,15 +1,16 @@
 name: Label PR
 
-# PR のブランチ名と変更ファイルからラベルを足す（#61）。pull_request_target でも PR 側のコードは取り出さず、
-# 既定ブランチのこの小さなスクリプトだけを実行する。既にあるラベルは消さない。
+# PR のブランチ名と変更ファイルからラベルを足す（#61）。public repository では pull_request_target が既定で止まるため
+# pull_request で起動する。PR 側のコードは取り出さず、既定ブランチのこの小さなスクリプトだけを実行する。
+# 既にあるラベルは消さない。fork では token が読み取り専用なのでラベルを付けられない。
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: read
+  # PR へのラベル付けは pull request 側の権限が要る（issues: write だけでは 403）。
+  pull-requests: write
 
 concurrency:
   group: label-pr-${{ github.event.pull_request.number }}
