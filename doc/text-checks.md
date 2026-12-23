@@ -30,7 +30,7 @@
 
 ## 本体の写しの更新
 
-本体は kouiso/brain#110 の Python スクリプトの写し。写した commit と各ファイルの sha256 は `.github/text-checks.source.json` に記録する。手で直すと `.github/scripts/text-checks.test.mjs` のずれ検査が落ちる。直す時は brain 側を直して upstream へ入れ、その commit で写し直す。いまの写しは kouiso/brain main の commit `6675433` から写している。
+本体は kouiso/brain#110 の Python スクリプトの写し。写した commit と各ファイルの sha256 は `.github/text-checks.source.json` に記録する。手で直すと `.github/scripts/text-checks.test.mjs` のずれ検査が落ちる。直す時は brain 側を直して upstream へ入れ、その commit で写し直す。いまの写しは kouiso/brain main の commit `879c72d` から写している。
 
 ## 手元での確認
 
