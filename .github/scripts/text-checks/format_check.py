@@ -87,6 +87,8 @@ HTML_TAG = re.compile(
     "(?:\\s*=\\s*(?:[^\\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*"
     r"\s*/?>"
 )
+# type 1 の HTML ブロックを終える文字列。開いたタグと同じ名前でなくてもよい（CommonMark の決まり）。
+RAW_HTML_BLOCK_END = re.compile(r"</(?:script|pre|style|textarea)>", re.I)
 RAW_HTML_OPEN_START = re.compile(r"<(script|pre|style|textarea)(?=[\s/>]|$)", re.I)
 HTML_BLOCK_START = re.compile(
     r"</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=[\s/>])",
@@ -207,6 +209,17 @@ def raw_html_tag_after_line(line, initial_tag=None, initial_structural=False):
     structural = initial_structural if tag else False
     pos = 0
     while pos < len(line):
+        if tag and structural and tag != "pre":
+            # 終わりの文字列は、コメントの中にあってもブロックを終える。
+            # 先にコメントを読み飛ばすと、後ろの見出しまでコードの中と取り違える。
+            # pre は中のコメントを表示側で別に追っているので（strip_html_comments）、ここでは変えない。
+            end = RAW_HTML_BLOCK_END.search(line, pos)
+            if not end:
+                return tag, structural
+            tag = None
+            structural = False
+            pos = end.end()
+            continue
         lt = line.find("<", pos)
         if lt == -1:
             return tag, structural

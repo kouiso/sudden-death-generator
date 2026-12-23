@@ -79,7 +79,10 @@ RULES = [
 # この1規則だけは本文全体へ当てる。当たった文字そのものは出さない。
 MULTILINE_SECRET_VALUE = (
     "秘密の値(秘密の言葉のすぐ後ろの長い並び)",
-    r"(?i)\b(token|key|secret|password|passwd|api[_\-]?key)[\"']?\s*[:=：][ \t]*(?:\r?\n[ \t]*)+[\"']?(?=[A-Za-z0-9_\-+/=.]*\d)(?:[A-Za-z0-9_\-+/=.]|:(?=[A-Za-z0-9_\-+/=.])){16,}(?![A-Za-z0-9_\-+/=.])(?![\"']?\s*[:=：])",
+    r"(?i)(?:\b(?:token|key|secret|password|passwd|api[_\-]?key)|(?P<prefixed>_)(?:token|secret|password))[\"']?\s*[:=：][ \t]*(?:\r?\n[ \t]*)+[\"']?"
+    # GITHUB_TOKEN のように頭の付いた名前では、小文字だけの語を _ で3語以上つないだ関数名などを値と見ない。
+    # 大文字が混じる物（sk_live_… の形の鍵など）は値と見る。
+    r"(?(prefixed)(?-i:(?![a-z]{2,}(?:_[a-z0-9]+){2,}(?![A-Za-z0-9_\-]))))(?=[A-Za-z0-9_\-+/=.]*\d)(?:[A-Za-z0-9_\-+/=.]|:(?=[A-Za-z0-9_\-+/=.])){16,}(?![A-Za-z0-9_\-+/=.])(?![\"']?\s*[:=：])",
 )
 
 def count_money(line):
@@ -137,7 +140,10 @@ URL_SENSITIVE = {"注意: 26字の並び", "注意: 16進の並び(コミット�
 # スキャナーの深刻度の分類名だけの行は攻め方の手順ではない。手順が書かれた行は残す。
 SCANNER_CATEGORY_ONLY = re.compile(r"^\((?:[A-Z][A-Za-z]+ )+\([A-Z]{2,}\d+\)\)$")
 # この検査の結果を引用したレビューでは、規則名が判定の対象ではなく引用にすぎない。
-CHECKER_ATTACK_RULE_REFERENCE = re.compile(r"公開内容チェック:\s*弱点・攻撃の手順")
+# 規則名は「, 」でつないで出るので、知っている規則名だけが前に並ぶ形も引用と見る。
+_CHECKER_RULE_NAMES = "|".join([re.escape(name) for name, _ in RULES] + [r"追加の禁止語 \d+ 番目"])
+CHECKER_ATTACK_RULE_REFERENCE = re.compile(
+    r"公開内容チェック:\s*(?:(?:" + _CHECKER_RULE_NAMES + r"), )*弱点・攻撃の手順")
 
 
 def load_extra(path):
@@ -152,14 +158,17 @@ def check(text, extra=()):
     hits, notes = [], []
     for n, line in enumerate(text.splitlines(), 1):
         stripped = ALLOWED_URL.sub(" ", line)
-        rule_line = "" if SCANNER_CATEGORY_ONLY.fullmatch(line.strip()) else CHECKER_ATTACK_RULE_REFERENCE.sub("公開内容チェック", line)
+        # 分類名と引用の読み替えは攻め方の規則だけに使う。鍵や連絡先の規則には元の行を渡す。
+        attack_line = "" if SCANNER_CATEGORY_ONLY.fullmatch(line.strip()) else CHECKER_ATTACK_RULE_REFERENCE.sub("公開内容チェック", line)
         for name, pat in RULES:
             if name == "金額":
-                c = count_money(rule_line)
+                c = count_money(line)
             elif name == "メールアドレス":
-                c = count_email(rule_line)
+                c = count_email(line)
+            elif name == "弱点・攻撃の手順":
+                c = len(re.findall(pat, attack_line))
             else:
-                c = len(re.findall(pat, stripped if name in URL_SENSITIVE else rule_line))
+                c = len(re.findall(pat, stripped if name in URL_SENSITIVE else line))
             if c:
                 hits.append((name, n, c))
         for name, pat in NOTICES:
