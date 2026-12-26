@@ -989,6 +989,7 @@ This is round N≥2. Every finding you are about to raise gets one of two labels
 | `round-1-miss` | those lines were already present at the earlier head | a miss, not a discovery |
 
 Get the earlier head from the review's `commit_id`, then `git diff <old-head>..<new-head> -- <path>`.
+Phase 5 で立て直しただけの review の `commit_id` は、全部読んだ head ではないので使わない。その前に出した、差分を全部読んだ review の `commit_id` を使う。
 
 If any finding is `round-1-miss`, do not post the finding set yet. The presence of one miss means the
 first sweep was incomplete, so re-run Phase 2 across **every** changed file × dimension at the current
@@ -1581,7 +1582,7 @@ After all comments / Approve body are posted:
    当てはまる指摘は触らん。行が動いて当てはまらなくなった指摘は、そのスレッドへ「古い指摘」と返信し、
    必要なら新しい行へ新しいスレッドを立てる。返事に1行
    `head が <old>→<new> に動いたので <N> 件に返信し <M> 件を立て直した` と書く。
-   立て直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。
+   立て直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。この review の `body` には「head が <old>→<new> に動いたので立て直した」の1行を書く。
 2. **Posted-count check**: 4a-post の Post-post verification の式で件数を確かめる。1 で新しいスレッドを立てた時は、最初の回と新しい review を分けて比べる。最初の回は、4a-post で不足分を出し直した review も足して1つに数え、投稿直後に確かめた件数のまま。新しい review は、投稿の前に立て直すと決めた件数と比べ、`PENDING` でない事も確かめる。それぞれ「今のインラインの件数 + `body` だけの件数」と合えばよい。直っていた指摘が最初の回に残っていても、件数の違いには数えない。
 
 Fix any issue by posting a follow-up reply or a new thread. 投稿済みのコメントは書き換えも削除もしない。
