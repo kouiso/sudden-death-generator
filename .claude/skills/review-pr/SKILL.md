@@ -1581,7 +1581,8 @@ After all comments / Approve body are posted:
    当てはまる指摘は触らん。行が動いて当てはまらなくなった指摘は、そのスレッドへ「古い指摘」と返信し、
    必要なら新しい行へ新しいスレッドを立てる。返事に1行
    `head が <old>→<new> に動いたので <N> 件に返信し <M> 件を立て直した` と書く。
-2. **Posted-count check**: 4a-post の Post-post verification の式で件数を確かめる。
+   立て直しの review は、Approve の後でも必ず `event: COMMENT` にし、`commit_id` は動いた後の head にする。新しい差分を全部読み直していない head へ `APPROVE` を付けない。
+2. **Posted-count check**: 4a-post の Post-post verification の式で件数を確かめる。1 で新しいスレッドを立てた時は、最初の回と新しい review を分けて比べる。最初の回は、4a-post で不足分を出し直した review も足して1つに数え、投稿直後に確かめた件数のまま。新しい review は、投稿の前に立て直すと決めた件数と比べ、`PENDING` でない事も確かめる。それぞれ「今のインラインの件数 + `body` だけの件数」と合えばよい。直っていた指摘が最初の回に残っていても、件数の違いには数えない。
 
 Fix any issue by posting a follow-up reply or a new thread. 投稿済みのコメントは書き換えも削除もしない。
 
@@ -1696,4 +1697,4 @@ PRの差分に含まれるコメントを全てチェックし、以下に該当
 3. **不要なコードの追加** - 使われていないimport、変数、console.log
 
 ## Inline posting is mandatory (kouiso personal, every repo)
-Every reviewer round has a poster step: findings are posted to the PR's Files changed as inline comments (`POST /pulls/{n}/reviews`, `comments[]` with path/line, `event` は 4a-post の Step 2 で決めた値, one call per round; findings on lines outside the diff go in the review body, not comments[] (one out-of-range entry makes the whole call fail with 422)), as a human reviewer would. A reviewer that only returns findings (JSON) to an orchestrator is not a review unless the caller posts them inline. Fixes are answered in the inline threads, never silently. This applies to every PR review, hand-written Workflows included, not only when this skill or a repo code-review skill runs. A script or prompt must contain `POST /pulls/{n}/reviews` with `comments`, or the literal line `inline-post: caller`. Check it yourself before launch (the hook was removed 2026-11-17). Origin: 2026-10-28 kouiso, a Workflow posted only a final LGTM.
+Every reviewer round has a poster step: findings are posted to the PR's Files changed as inline comments (`POST /pulls/{n}/reviews`, `comments[]` with path/line, `event` は Approve の枝では 4b の手順3（`APPROVE`。使えない時は `COMMENT`）、それ以外は 4a-post の Step 2 で決めた値, one call per round; findings on lines outside the diff go in the review body, not comments[] (one out-of-range entry makes the whole call fail with 422)), as a human reviewer would. A reviewer that only returns findings (JSON) to an orchestrator is not a review unless the caller posts them inline. Fixes are answered in the inline threads, never silently. This applies to every PR review, hand-written Workflows included, not only when this skill or a repo code-review skill runs. A script or prompt must contain `POST /pulls/{n}/reviews` with `comments`, or the literal line `inline-post: caller`. Check it yourself before launch (the hook was removed 2026-11-17). Origin: 2026-10-28 kouiso, a Workflow posted only a final LGTM.
