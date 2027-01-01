@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "rules": {
+    "typescript/no-explicit-any": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["preact", "preact/**", "**/component/**", "**/app", "**/app.tsx"],
+                "message": "src/core は純粋関数だけを置く場所。UI の部品を import しない"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
