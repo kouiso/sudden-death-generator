@@ -421,6 +421,12 @@ describe('コメントとレビューの検査対象（#61 の公開内容チェ
     });
     expect(pr).toMatchObject({ kind: 'pull_request', number: 6, key: 'public-body', checksFormat: true, draft: true });
 
+    const movedPr = caller.describeEvent('pull_request', {
+      action: 'edited',
+      pull_request: { number: 6, body: 'b', user, draft: true },
+    });
+    expect(movedPr).toMatchObject({ kind: 'pull_request', number: 6, key: 'public-body', checksFormat: true, draft: true });
+
     const comment = caller.describeEvent('issue_comment', {
       action: 'created',
       issue: { number: 7 },
@@ -922,6 +928,40 @@ describe('workflow の本体（runTextChecks）を偽の github と core で動�
     expect(github.calls.update[0].body).toContain('対象外');
     expect(core.log.failed).toEqual([]);
   });
+describe('fork pull_request の権限境界', () => {
+  function forkContext(body) {
+    return context('pull_request', {
+      action: 'opened',
+      pull_request: {
+        number: 31,
+        body,
+        user: { login: 'someone' },
+        draft: false,
+        head: { repo: { fork: true } },
+      },
+    });
+  }
+
+  test('fork PR の通知は読み書きせず、本文の公開内容の失敗だけを赤にする', async () => {
+    const { github, core } = await run(forkContext(join('gh', 'p_', 'abcdefghijkl')));
+    expect(github.calls.paginate).toBe(0);
+    expect(github.calls.create).toEqual([]);
+    expect(github.calls.update).toEqual([]);
+    expect(core.log.failed).toHaveLength(1);
+    expect(core.log.failed[0]).toContain('公開内容チェック');
+    expect(core.log.failed[0]).not.toContain('通知コメントを書けません');
+    expect(core.log.warning.some((m) => m.includes('fork PR: 通知コメントは書けません'))).toBe(true);
+  });
+
+  test('fork PR の本文が緑なら、通知を書けないことだけでは赤にしない', async () => {
+    const body = '## 関連 Issue\n\n- Refs #61\n\n## 概要・背景・妥協点\n直す。\n\n## やったこと\n- 直した\n';
+    const { github, core } = await run(forkContext(body));
+    expect(github.calls.paginate).toBe(0);
+    expect(github.calls.create).toEqual([]);
+    expect(core.log.failed).toEqual([]);
+  });
+});
+
 });
 
 test('pre の内側の details は pre と一緒に閉じる', () => {
@@ -931,32 +971,42 @@ test('pre の内側の details は pre と一緒に閉じる', () => {
   expect(caller.runFormatCheck(body, 'pr')).toEqual({ ok: true, problems: [] });
 });
 
+
 describe('workflow の配線', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/text-checks.yml'), 'utf8');
 
   test('本文だけでなくコメント・レビュー・レビューコメントでも起動する', () => {
-    for (const trigger of ['issues:', 'pull_request_target:', 'issue_comment:', 'pull_request_review:', 'pull_request_review_comment:']) {
+    for (const trigger of ['issues:', 'pull_request:', 'issue_comment:', 'pull_request_review:', 'pull_request_review_comment:']) {
       expect(workflow).toContain(`  ${trigger}`);
     }
   });
 
   test('ラベル変更とドラフト変更で古い結果を再検査できる', () => {
     expect(workflow).toContain('types: [opened, edited, reopened, labeled, unlabeled]');
-    expect(workflow).toContain('types: [opened, edited, reopened, ready_for_review, converted_to_draft]');
+    expect(workflow).toContain('types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft]');
+    expect(workflow).not.toMatch(/^\s+pull_request_target:/m);
     expect(workflow.match(/types: \[created, edited, deleted\]/g)).toHaveLength(2);
   });
 
   test('処理の本体は yml に書かず caller の runTextChecks を呼ぶだけにする（テストで動かせるように）', () => {
-    expect(workflow).toContain('checks.runTextChecks({ github, core, context, env: process.env })');
+    expect(workflow).toContain('checks.runTextChecks({ github, core, context: eventContext, env: process.env })');
     expect(workflow).not.toContain('github.rest.issues');
     expect(workflow).not.toContain('core.setFailed');
+  });
+
+
+  test('移行中は既定ブランチの caller が pull_request を理解しなくても検査できる', () => {
+    expect(caller.supportsPullRequestTrigger).toBe(true);
+    expect(workflow).toContain('supportsPullRequestTrigger');
+    expect(workflow).toContain("eventName: 'pull_request_target'");
+    expect(workflow).toContain('context: eventContext');
   });
 
   test('件名・本文は同じ concurrency の鍵にし、base だけの編集は別鍵で検査し直す', () => {
     expect(workflow).toContain("!github.event.changes.body && !github.event.changes.title) && 'meta') || 'body' }}");
     expect(workflow).toContain("github.event.comment.id || github.event.review.id");
     expect(workflow).toContain('issues: write');
-    expect(workflow).not.toContain('pull-requests: write');
+    expect(workflow).toContain('pull-requests: write');
   });
 
   test('PR のコードは取り出さず、secret は2種を環境変数で受けて生の値は子プロセスへ渡さない', () => {
