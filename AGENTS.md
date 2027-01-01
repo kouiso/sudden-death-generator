@@ -61,6 +61,13 @@ bash script/subset-font.sh /path/to/NotoSansMonoCJKjp-Regular.otf
 
 ソースフォントの取得元は `script/subset-font.sh` のコメントを参照。
 
+## 共通 skill の読み替え
+
+- レビューの手順: `.claude/skills/review-pr/SKILL.md`
+- 手元の検査: `npm run lint && npm run typecheck && npm test && npm run build`
+- PR の base: `main`
+- `self-review` と `pr-self-comment` は、社内の共通の手順の写し。ここでは直さない
+
 ## GitHub Project での作業管理
 
 - この repo のボードの設定は `.github/scrum-board.yml` にある
