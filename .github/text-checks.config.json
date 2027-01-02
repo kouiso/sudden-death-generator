@@ -9,7 +9,8 @@
   ],
   "skipPublicActors": [
     "dependabot[bot]",
-    "coderabbitai[bot]"
+    "coderabbitai[bot]",
+    "github-actions[bot]"
   ],
   "skipIssueLabels": [
     "alert",

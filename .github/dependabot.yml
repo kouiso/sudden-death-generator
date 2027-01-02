@@ -1,0 +1,8 @@
+# npm は Renovate（renovate.json）が見る。GitHub Actions の部品だけ Dependabot に残す。
+# なぜ: Renovate が使う GITHUB_TOKEN では workflow のファイルを直せない。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
